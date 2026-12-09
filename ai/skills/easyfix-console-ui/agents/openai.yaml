@@ -1,0 +1,4 @@
+interface:
+  display_name: "Easyfix Console UI"
+  short_description: "Build Easyfix pages with the shared React UI library"
+  default_prompt: "Use $easyfix-console-ui to build this page with the existing Easyfix components, theme, and layout conventions."

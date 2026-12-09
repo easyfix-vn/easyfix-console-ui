@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 1,
+  "common": {
+    "zh-CN": [
+      "使用项目已安装的 @easyfix/console-ui 和公开导出；先读 dist/index.d.ts 与对应组件类型。API 不匹配时说明差异，不猜测属性，不复制重写库组件。",
+      "样式入口由宿主导入一次 @easyfix/console-ui/styles.css。沿用 React 18、TypeScript 与项目 Tailwind 配置，不为示例另建 UI 栈。",
+      "品牌主色默认 #f18a38，但业务页面使用 bg-primary、text-primary、bg-background、text-foreground、text-muted-foreground、border-border 等语义 token；保留暗色主题，不硬编码品牌色或替换为其他色系。",
+      "保持紧凑的业务页面排版，复用组件默认尺寸；只写必要标签，避免装饰性大标题、大留白和重复说明。",
+      "继承宿主 ConfigProvider 的语言、主题和时区。它会写全局 html.dark 与 html.lang，不要在嵌入页面重新挂载来覆盖宿主；prefix 不是 CSS 隔离方案。业务文案沿用项目 i18n。",
+      "完整工作台可组合 EasyPageLayout 与导航组件；嵌入现有壳层时只实现页面内容。EasyTabPage、EasySearchTablePage、EasyDetailPage 已包含 EasyPageContainer。",
+      "按需求实现真实事件与状态；不得把示例假数据、空回调或模拟成功当作已接通业务。补齐相关的加载、空态、错误反馈、键盘可访问名称和响应式行为。"
+    ],
+    "en-US": [
+      "Use the installed @easyfix/console-ui package and its public exports. Read dist/index.d.ts and the component types first. Report API mismatches instead of inventing props or rebuilding library components.",
+      "Import @easyfix/console-ui/styles.css once at the host entry. Keep the project React 18, TypeScript and Tailwind setup; do not introduce another UI stack for this example.",
+      "The default brand primary is #f18a38, but use semantic tokens such as bg-primary, text-primary, bg-background, text-foreground, text-muted-foreground and border-border in pages. Preserve dark mode and do not hardcode brand colors or substitute another palette.",
+      "Keep business screens compact and reuse component sizes. Use necessary labels, avoiding decorative hero headings, excessive whitespace and repeated explanations.",
+      "Inherit locale, theme and time zone from the host ConfigProvider. It writes global html.dark and html.lang; do not remount it in an embedded page to override the host. prefix does not isolate CSS. Use the project i18n for business copy.",
+      "Compose EasyPageLayout with navigation only for a complete workspace. Inside an existing shell, implement content only. EasyTabPage, EasySearchTablePage and EasyDetailPage already contain EasyPageContainer.",
+      "Implement the requested events and state. Do not present demo fixtures, empty callbacks or simulated success as a connected backend. Cover relevant loading, empty and error states, accessible names, keyboard interaction and responsive behavior."
+    ]
+  },
+  "routes": {
+    "/pages/tabs": {
+      "components": [
+        "EasyTabPage",
+        "EasyPageSection",
+        "EasyTabContainer"
+      ],
+      "rules": {
+        "zh-CN": [
+          "使用 EasyTabPage 的 title、items 和 tabsProps；items 为 { value, label, content, disabled? }，不要混用工作区页签的 key/onSelect API。",
+          "页面内导航 Tab 与壳层 EasyWorkspaceTabs 各司其职；切换时同步当前业务内容与上下文。受控页签通过 tabsProps.value/onValueChange 维护。",
+          "仅在实现完整独立工作台时：完整工作台用 rail/sidebar/header/aside/footer 插槽；左图标栏用 EasyNavigationRail，业务二三级菜单用 EasyNavigationMenu 的递归 children。菜单 leaf 的 onSelect 与 router 由宿主联动。 EasyWorkspaceTabs 为受控 items/activeKey/onSelect/onClose；关闭当前页后由应用确定邻页并更新路由。它不内置 router 或页面缓存。 EasyPageLayout 默认 compact；rail 48、sidebar 240、aside 280。按容器宽度处理面板：768px 业务侧栏、1280px 右栏；窄屏复用自带覆盖面板。右栏必须和当前页面或选择联动，无用途就不传 aside。"
+        ],
+        "en-US": [
+          "Use EasyTabPage title, items and tabsProps. Items use { value, label, content, disabled? }; do not mix them with workspace key/onSelect APIs.",
+          "Keep page section tabs separate from shell EasyWorkspaceTabs. Update content and related context together. Control page tabs through tabsProps.value/onValueChange.",
+          "Only when implementing a complete standalone workspace: For a complete workspace, compose rail/sidebar/header/aside/footer. Use EasyNavigationRail for app icons and recursive EasyNavigationMenu children for secondary and tertiary menus. Connect leaf onSelect to the host router. Control EasyWorkspaceTabs through items/activeKey/onSelect/onClose. The app selects a neighboring tab and updates the route after closing the active tab. Routing and page caching are not built in. EasyPageLayout defaults to compact with rail 48, sidebar 240 and aside 280. Panels use container breakpoints: 768px for navigation and 1280px for context. Reuse the built-in narrow panels. Bind aside to current page/selection, or omit it when unnecessary."
+        ]
+      }
+    },
+    "/pages/search-table": {
+      "components": [
+        "EasySearchTablePage",
+        "EasySearchTable",
+        "EasySearchForm"
+      ],
+      "rules": {
+        "zh-CN": [
+          "页面标题放 title，查询、列、数据、页码、总数等统一传入 tableProps；summary 仅放有用汇总。不要另画一套搜索栏或重复包 Card/PageContainer。",
+          "业务方在 onSearch(params) 读取已提交条件及 page/pageSize，获取数据后同步 data/total/page；右栏绑定选中行或本次结果，不能一直显示固定文案。",
+          "仅在实现完整独立工作台时：完整工作台用 rail/sidebar/header/aside/footer 插槽；左图标栏用 EasyNavigationRail，业务二三级菜单用 EasyNavigationMenu 的递归 children。菜单 leaf 的 onSelect 与 router 由宿主联动。 EasyWorkspaceTabs 为受控 items/activeKey/onSelect/onClose；关闭当前页后由应用确定邻页并更新路由。它不内置 router 或页面缓存。 EasyPageLayout 默认 compact；rail 48、sidebar 240、aside 280。按容器宽度处理面板：768px 业务侧栏、1280px 右栏；窄屏复用自带覆盖面板。右栏必须和当前页面或选择联动，无用途就不传 aside。"
+        ],
+        "en-US": [
+          "Put the page title in title and query fields, columns, rows, pagination and total in tableProps. Use summary for useful totals. Do not rebuild the search area or add redundant Card/PageContainer wrappers.",
+          "Handle submitted filters and page/pageSize in onSearch(params), then update data/total/page from the result. Bind the context panel to the selected row or current results.",
+          "Only when implementing a complete standalone workspace: For a complete workspace, compose rail/sidebar/header/aside/footer. Use EasyNavigationRail for app icons and recursive EasyNavigationMenu children for secondary and tertiary menus. Connect leaf onSelect to the host router. Control EasyWorkspaceTabs through items/activeKey/onSelect/onClose. The app selects a neighboring tab and updates the route after closing the active tab. Routing and page caching are not built in. EasyPageLayout defaults to compact with rail 48, sidebar 240 and aside 280. Panels use container breakpoints: 768px for navigation and 1280px for context. Reuse the built-in narrow panels. Bind aside to current page/selection, or omit it when unnecessary."
+        ]
+      }
+    },
+    "/pages/detail": {
+      "components": [
+        "EasyDetailPage",
+        "EasyPageSection"
+      ],
+      "rules": {
+        "zh-CN": [
+          "使用 title、summary、children、aside、footer；children 由 EasyPageSection 分组。aside 放当前记录的相关内容，不重复外层工作台上下文。",
+          "编辑动作复用 EasyDrawer；保存成功后刷新正文与相关右栏，失败保持打开并反馈。",
+          "仅在实现完整独立工作台时：完整工作台用 rail/sidebar/header/aside/footer 插槽；左图标栏用 EasyNavigationRail，业务二三级菜单用 EasyNavigationMenu 的递归 children。菜单 leaf 的 onSelect 与 router 由宿主联动。 EasyWorkspaceTabs 为受控 items/activeKey/onSelect/onClose；关闭当前页后由应用确定邻页并更新路由。它不内置 router 或页面缓存。 EasyPageLayout 默认 compact；rail 48、sidebar 240、aside 280。按容器宽度处理面板：768px 业务侧栏、1280px 右栏；窄屏复用自带覆盖面板。右栏必须和当前页面或选择联动，无用途就不传 aside。"
+        ],
+        "en-US": [
+          "Use title, summary, children, aside and footer; group children with EasyPageSection. Keep aside related to the current record and avoid duplicating workspace context.",
+          "Reuse EasyDrawer for editing. Refresh details and related context after a successful save; keep the drawer open and show an error on failure.",
+          "Only when implementing a complete standalone workspace: For a complete workspace, compose rail/sidebar/header/aside/footer. Use EasyNavigationRail for app icons and recursive EasyNavigationMenu children for secondary and tertiary menus. Connect leaf onSelect to the host router. Control EasyWorkspaceTabs through items/activeKey/onSelect/onClose. The app selects a neighboring tab and updates the route after closing the active tab. Routing and page caching are not built in. EasyPageLayout defaults to compact with rail 48, sidebar 240 and aside 280. Panels use container breakpoints: 768px for navigation and 1280px for context. Reuse the built-in narrow panels. Bind aside to current page/selection, or omit it when unnecessary."
+        ]
+      }
+    },
+    "/general/layout": {
+      "components": [],
+      "rules": {
+        "zh-CN": [
+          "本页展示 Sidebar 组合：用 SidebarProvider 管理展开状态，配合 Sidebar/SidebarInset/SidebarTrigger。保留菜单与链接的现有组合 API，不在已有基座中重复创建侧栏。完整的多区域工作台请参考“页面模板”。"
+        ],
+        "en-US": [
+          "This page demonstrates Sidebar composition. Use SidebarProvider with Sidebar/SidebarInset/SidebarTrigger for expansion state. Keep the documented menu/link composition APIs and avoid adding a second sidebar inside an existing host. See Page templates for the complete multi-region workspace."
+        ]
+      }
+    },
+    "/navigation/sidebar": {
+      "components": [],
+      "rules": {
+        "zh-CN": [
+          "本页展示 Sidebar 组合：用 SidebarProvider 管理展开状态，配合 Sidebar/SidebarInset/SidebarTrigger。保留菜单与链接的现有组合 API，不在已有基座中重复创建侧栏。完整的多区域工作台请参考“页面模板”。"
+        ],
+        "en-US": [
+          "This page demonstrates Sidebar composition. Use SidebarProvider with Sidebar/SidebarInset/SidebarTrigger for expansion state. Keep the documented menu/link composition APIs and avoid adding a second sidebar inside an existing host. See Page templates for the complete multi-region workspace."
+        ]
+      }
+    },
+    "/general/container": {
+      "components": [
+        "EasyPageContainer"
+      ],
+      "rules": {
+        "zh-CN": [
+          "普通业务页面用 EasyPageContainer 的 header/footer/contentClassName 组织内容。该组件没有 title、loading 或 breadcrumb 专用属性；标题需要传 ReactNode header 或使用页面模板。"
+        ],
+        "en-US": [
+          "Use EasyPageContainer header/footer/contentClassName for a generic page. It has no title, loading or breadcrumb props; pass a header ReactNode or use a page template."
+        ]
+      }
+    },
+    "/form/search-form": {
+      "components": [
+        "EasySearchForm"
+      ],
+      "rules": {
+        "zh-CN": [
+          "字段使用 SearchFieldDef：key、labelKey、type；type 为 input/select/dateRange/custom，支持 colSpan 和 defaultValue。select options 为 {label,value:string}；custom.render(value,onChange)。",
+          "默认 auto：输入框失焦/清空提交，其他字段变化提交；manual 为搜索按钮或回车。受控使用 values/onValuesChange；defaultValues 覆盖字段默认值。",
+          "重置会先恢复默认值并通知 onValuesChange；提供 onReset 时只调用 onReset(defaults)，否则调用 onSearch(defaults)。不要为同一次重置额外再请求两遍。",
+          "折叠使用 collapseThreshold/collapsed/onCollapsedChange；布局按容器 640/1024px 切换 1/2/3 列。renderFooter 的 actions 可能为 null，避免重复渲染搜索按钮。"
+        ],
+        "en-US": [
+          "Configure SearchFieldDef with key, labelKey and type: input/select/dateRange/custom, plus colSpan and defaultValue. Select options are {label,value:string}; custom uses render(value,onChange).",
+          "The default auto mode submits inputs on blur/clear and other fields on change; manual submits on Search or Enter. Use values/onValuesChange for controlled state; defaultValues overrides field defaults.",
+          "Reset restores defaults and notifies onValuesChange. With onReset, only onReset(defaults) runs; otherwise onSearch(defaults) runs. Avoid issuing two requests for one reset.",
+          "Use collapseThreshold/collapsed/onCollapsedChange. Container widths 640/1024px select 1/2/3 columns. renderFooter.actions may be null; do not duplicate search buttons."
+        ]
+      }
+    },
+    "/data/search-table": {
+      "components": [
+        "EasySearchTable",
+        "EasySearchForm"
+      ],
+      "rules": {
+        "zh-CN": [
+          "使用 columns、data、total、page、pageSize、searchFields、onSearch；不要添加不存在的 request 自动加载 API。后端分页的数据获取归业务层。",
+          "翻页沿用已提交的查询条件；manual 模式尚未提交的编辑不应触发请求。排序通过 sortable/defaultSort/onSort 配置；视图与导出采用现有公开插槽。"
+        ],
+        "en-US": [
+          "Use columns, data, total, page, pageSize, searchFields and onSearch. Do not invent an automatic request prop; server pagination and data fetching belong to the application.",
+          "Pagination keeps submitted filters; unsubmitted manual edits should not trigger a query. Use sortable/defaultSort/onSort and the public view/export slots."
+        ]
+      }
+    },
+    "/feedback/drawer": {
+      "components": [
+        "EasyDrawer",
+        "EasyDrawerClose"
+      ],
+      "rules": {
+        "zh-CN": [
+          "Easyfix 项目的“模态 Drawer”约定：同时 closeOnBackdropClick={false}、closeOnEscape={false}、closeOnSwipe={false}；不是仅设置 modal。",
+          "使用 open/onOpenChange、title、position、width、footer。width 只能为 sm/md/lg/xl/full；trigger 为 ReactElement。普通非模态抽屉可按明确需求配置退出方式。",
+          "只通过取消、关闭或保存成功退出；异步保存需 loading/disabled、防重复提交及错误反馈。取消可使用 EasyDrawerClose render={<Button .../>}，不要猜 onClose 属性。"
+        ],
+        "en-US": [
+          "For the Easyfix project modal Drawer convention, set closeOnBackdropClick={false}, closeOnEscape={false} and closeOnSwipe={false} together. Setting modal alone is insufficient.",
+          "Use open/onOpenChange, title, position, width and footer. width is sm/md/lg/xl/full; trigger is a ReactElement. Configure dismissal for non-modal drawers only when the requirements call for it.",
+          "Close only through explicit Cancel/Close or after successful save. Handle async loading, prevent duplicate submission and show errors. Cancel can use EasyDrawerClose render={<Button .../>}; do not invent onClose."
+        ]
+      }
+    },
+    "/config-provider": {
+      "components": [
+        "ConfigProvider"
+      ],
+      "rules": {
+        "zh-CN": [
+          "ConfigProvider 可配置 locale（zh-CN/en-US/vi）、theme（light/dark/system）、timeZone；theme 会影响整页 html.dark，不能把嵌套 Provider 当局部主题隔离。",
+          "业务颜色使用语义token。若产品明确需要改品牌，在全局主题层同时维护 light/dark 和对应前景色，不逐组件写十六进制颜色。"
+        ],
+        "en-US": [
+          "ConfigProvider supports locale (zh-CN/en-US/vi), theme (light/dark/system) and timeZone. Theme affects global html.dark; nested providers do not isolate themes.",
+          "Use semantic tokens. If the product explicitly changes its brand, maintain light/dark tokens and corresponding foreground colors at the theme layer, not hex colors per component."
+        ]
+      }
+    },
+    "/config/config-provider": {
+      "components": [
+        "ConfigProvider"
+      ],
+      "rules": {
+        "zh-CN": [
+          "ConfigProvider 可配置 locale（zh-CN/en-US/vi）、theme（light/dark/system）、timeZone；theme 会影响整页 html.dark，不能把嵌套 Provider 当局部主题隔离。",
+          "业务颜色使用语义token。若产品明确需要改品牌，在全局主题层同时维护 light/dark 和对应前景色，不逐组件写十六进制颜色。"
+        ],
+        "en-US": [
+          "ConfigProvider supports locale (zh-CN/en-US/vi), theme (light/dark/system) and timeZone. Theme affects global html.dark; nested providers do not isolate themes.",
+          "Use semantic tokens. If the product explicitly changes its brand, maintain light/dark tokens and corresponding foreground colors at the theme layer, not hex colors per component."
+        ]
+      }
+    },
+    "/general/color": {
+      "components": [
+        "ConfigProvider"
+      ],
+      "rules": {
+        "zh-CN": [
+          "ConfigProvider 可配置 locale（zh-CN/en-US/vi）、theme（light/dark/system）、timeZone；theme 会影响整页 html.dark，不能把嵌套 Provider 当局部主题隔离。",
+          "业务颜色使用语义token。若产品明确需要改品牌，在全局主题层同时维护 light/dark 和对应前景色，不逐组件写十六进制颜色。"
+        ],
+        "en-US": [
+          "ConfigProvider supports locale (zh-CN/en-US/vi), theme (light/dark/system) and timeZone. Theme affects global html.dark; nested providers do not isolate themes.",
+          "Use semantic tokens. If the product explicitly changes its brand, maintain light/dark tokens and corresponding foreground colors at the theme layer, not hex colors per component."
+        ]
+      }
+    },
+    "/navigation/tabs": {
+      "components": [
+        "EasyTabContainer",
+        "EasyTabs",
+        "EasyTabsList",
+        "EasyTabsTrigger",
+        "EasyTabsContent"
+      ],
+      "rules": {
+        "zh-CN": [
+          "EasyTabContainer items 使用 value/label/content；variant 支持 navigation 等现有类型。选择受控 value/onValueChange 或非受控 defaultValue，不同时维护两套真源。保留disabled与键盘导航。"
+        ],
+        "en-US": [
+          "EasyTabContainer items use value/label/content. Use supported variants such as navigation. Choose controlled value/onValueChange or uncontrolled defaultValue, with one source of truth. Preserve disabled states and keyboard navigation."
+        ]
+      }
+    },
+    "/form/select": {
+      "components": [
+        "Select",
+        "SelectTrigger",
+        "SelectValue",
+        "SelectContent",
+        "SelectItem"
+      ],
+      "rules": {
+        "zh-CN": [
+          "复用库 Select 组合，值与选项类型保持一致；按实际 onValueChange 签名处理可能的 null。为 trigger 设置可访问名称，不用自绘 div 下拉替代。"
+        ],
+        "en-US": [
+          "Reuse the library Select composition and keep value/option types consistent. Handle null according to the onValueChange signature. Give the trigger an accessible name instead of building a div dropdown."
+        ]
+      }
+    },
+    "/form/number-field": {
+      "components": [
+        "NumberField",
+        "NumberFieldGroup",
+        "NumberFieldInput",
+        "NumberFieldIncrement",
+        "NumberFieldDecrement"
+      ],
+      "rules": {
+        "zh-CN": [
+          "NumberField 使用 value/onValueChange，空数值为 null；0 是有效值，不要通过 value || defaultValue 抹掉。边界使用 min/max/step，输入要有可访问名称。"
+        ],
+        "en-US": [
+          "NumberField uses value/onValueChange and null for an empty number. Zero is valid; never erase it with value || defaultValue. Use min/max/step and an accessible input name."
+        ]
+      }
+    },
+    "/form/date-range-picker": {
+      "components": [
+        "DateRangePicker"
+      ],
+      "rules": {
+        "zh-CN": [
+          "日期范围使用 DateRangeValue 的 from/to（Date）。启用 showTime 时沿用 ConfigProvider.timeZone；根据接口需要显式转换 timestamp/ISO，不把展示文案当时间值。"
+        ],
+        "en-US": [
+          "Use DateRangeValue from/to Date values. With showTime, inherit ConfigProvider.timeZone. Convert explicitly to timestamp/ISO for APIs rather than treating displayed text as a date value."
+        ]
+      }
+    },
+    "/feedback/dialog": {
+      "components": [],
+      "rules": {
+        "zh-CN": [
+          "按示例选择对话框或确认组件，提供标题、取消及确认入口。保留焦点管理和可访问名称。异步成功后再关闭，失败时保留上下文并显示错误。"
+        ],
+        "en-US": [
+          "Choose the documented dialog or confirmation component and provide title, Cancel and Confirm controls. Preserve focus management and accessible names. Close after async success; retain context and show errors on failure."
+        ]
+      }
+    },
+    "/feedback/alert-dialog": {
+      "components": [],
+      "rules": {
+        "zh-CN": [
+          "按示例选择对话框或确认组件，提供标题、取消及确认入口。保留焦点管理和可访问名称。异步成功后再关闭，失败时保留上下文并显示错误。"
+        ],
+        "en-US": [
+          "Choose the documented dialog or confirmation component and provide title, Cancel and Confirm controls. Preserve focus management and accessible names. Close after async success; retain context and show errors on failure."
+        ]
+      }
+    },
+    "/feedback/popconfirm": {
+      "components": [
+        "Popconfirm"
+      ],
+      "rules": {
+        "zh-CN": [
+          "Popconfirm.onConfirm 的实现不会等待 Promise，点击确认会立即关闭。需要“保存成功后才关闭”的异步流程时改用受控 Dialog 或 EasyDrawer，并管理 pending、错误和 open；不要承诺 Popconfirm 自动等待请求。"
+        ],
+        "en-US": [
+          "Popconfirm.onConfirm does not await a Promise and closes immediately after confirmation. For asynchronous save-before-close behavior, use a controlled Dialog or EasyDrawer and own pending, error and open state; do not claim Popconfirm awaits the request."
+        ]
+      }
+    },
+    "/form/price-input": {
+      "components": [
+        "EasyPriceInput"
+      ],
+      "rules": {
+        "zh-CN": [
+          "EasyPriceInput.onValueChange 返回规范化金额字符串，value 可为 string/number/null/undefined；不要套用 NumberField 的 number/null 回调，保留项目精度及货币规则。"
+        ],
+        "en-US": [
+          "EasyPriceInput.onValueChange returns a normalized amount string; value accepts string/number/null/undefined. Do not apply NumberField number/null callback semantics; preserve project precision and currency rules."
+        ]
+      }
+    },
+    "/form/global-phone-input": {
+      "components": [
+        "EasyGlobalPhoneInput"
+      ],
+      "rules": {
+        "zh-CN": [
+          "手机号分别维护 cc/phone 和 onCcChange/onPhoneChange。使用组件现成的国家区号与验证能力，不猜测单个字符串 onChange API。"
+        ],
+        "en-US": [
+          "Maintain cc/phone with onCcChange/onPhoneChange. Use built-in country-code and validation behavior rather than inventing a single string onChange API."
+        ]
+      }
+    },
+    "/form/i18n-input": {
+      "components": [
+        "EasyI18nInput"
+      ],
+      "rules": {
+        "zh-CN": [
+          "业务多语言字段 value 为 { primary, i18n }。它用于编辑字段翻译，不能替代应用语言 Provider。"
+        ],
+        "en-US": [
+          "The multilingual business field value is { primary, i18n }. This edits field translations; it does not replace the application locale provider."
+        ]
+      }
+    },
+    "/form/image-upload": {
+      "components": [
+        "ImageUpload"
+      ],
+      "rules": {
+        "zh-CN": [
+          "必须接入真实 onUpload(file, folder?) => Promise<string>；单图 value 为 string，多图为 string[]。演示 mock URL 不能作为生产上传结果，处理上传中、失败和删除。"
+        ],
+        "en-US": [
+          "Connect a real onUpload(file, folder?) => Promise<string>. Single-image value is string and multiple-image value is string[]. Demo mock URLs are not production upload results; handle pending, failure and removal."
+        ]
+      }
+    }
+  }
+}
