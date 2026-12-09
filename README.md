@@ -150,3 +150,17 @@ cp -R node_modules/@easyfix/console-ui/ai/skills/easyfix-console-ui .agents/skil
 ```
 
 在支持 Skill 的 Agent 中使用 `$easyfix-console-ui`。其他 Agent 可直接读取 `SKILL.md` 或复制相应 Prompt。规范不能替代用户需求，也不授权额外发布操作。
+
+## 发布
+
+GitHub Actions 通过 npm Trusted Publishing（OIDC）发布，不需要 `NPM_TOKEN`。在 npm 包设置的 Trusted Publisher 中配置：
+
+- Provider：GitHub Actions。
+- Organization or user：`easyfix-vn`。
+- Repository：`easyfix-console-ui`。
+- Workflow filename：`publish.yml`，Environment 留空。
+- 允许直接 `npm publish`。
+
+更新包版本后推送对应的 `v*` 标签即可发布。工作流会校验标签与 `package.json` 版本一致，执行测试和构建后发布。
+
+若标签已推送但发布失败，先将工作流修复提交到 `main`，再到 Actions → Publish to npm → Run workflow，选择 `main` 并填写待发布版本（如 `0.3.14`）。该入口仅允许从 `main` 发布，且校验输入版本；无需移动已存在的标签。
