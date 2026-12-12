@@ -8,6 +8,7 @@ import {
   ZapIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EASY_MODEL_SELECTOR_OPTIONS } from "./options";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 
 export type EasyModelSelectorSize = "sm" | "default" | "lg";
@@ -44,39 +45,6 @@ export interface EasyModelSelectorProps
   disabled?: boolean;
   align?: "start" | "center" | "end";
 }
-
-export const EASY_MODEL_SELECTOR_OPTIONS: EasyModelSelectorOption[] = [
-  {
-    value: "light",
-    label: "Light",
-    description: "快速响应，适合轻量任务",
-    color: "#22c55e",
-  },
-  {
-    value: "medium",
-    label: "Medium",
-    description: "速度和能力均衡",
-    color: "#06b6d4",
-  },
-  {
-    value: "high",
-    label: "High",
-    description: "更强推理与复杂任务",
-    color: "#3b82f6",
-  },
-  {
-    value: "extra-high",
-    label: "Extra High",
-    description: "高难度分析和规划",
-    color: "#8b5cf6",
-  },
-  {
-    value: "ultra",
-    label: "Ultra",
-    description: "最高智能档位",
-    color: "#d946ef",
-  },
-];
 
 const selectorSizeClassNames: Record<EasyModelSelectorSize, string> = {
   sm: "min-h-8 px-2.5 text-xs",
@@ -139,11 +107,11 @@ export const EasyModelSelector = React.forwardRef<
   const selectedOption = options[selectedIndex] ?? options[0];
   const maxIndex = Math.max(options.length - 1, 0);
   const progress = maxIndex === 0 ? 0 : (selectedIndex / maxIndex) * 100;
-  const accentColor = selectedOption?.color ?? "#06b6d4";
+  const accentColor = selectedOption?.color ?? "var(--primary)";
   const gradient = options
     .map((option, index) => {
       const stop = maxIndex === 0 ? 0 : (index / maxIndex) * 100;
-      return `${option.color ?? accentColor} ${stop}%`;
+      return `${option.color ?? "var(--primary)"} ${stop}%`;
     })
     .join(", ");
 
@@ -191,27 +159,33 @@ export const EasyModelSelector = React.forwardRef<
         return;
       }
 
-      if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-        event.preventDefault();
-        commitIndex(selectedIndex - 1);
+      let index: number;
+      let direction = 1;
+      switch (event.key) {
+        case "ArrowLeft":
+        case "ArrowDown":
+          index = selectedIndex - 1;
+          direction = -1;
+          break;
+        case "ArrowRight":
+        case "ArrowUp":
+          index = selectedIndex + 1;
+          break;
+        case "Home":
+          index = 0;
+          break;
+        case "End":
+          index = maxIndex;
+          direction = -1;
+          break;
+        default:
+          return;
       }
-
-      if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-        event.preventDefault();
-        commitIndex(selectedIndex + 1);
-      }
-
-      if (event.key === "Home") {
-        event.preventDefault();
-        commitIndex(0);
-      }
-
-      if (event.key === "End") {
-        event.preventDefault();
-        commitIndex(maxIndex);
-      }
+      event.preventDefault();
+      while (options[index]?.disabled) index += direction;
+      if (options[index]) commitIndex(index);
     },
-    [commitIndex, disabled, maxIndex, selectedIndex],
+    [commitIndex, disabled, maxIndex, options, selectedIndex],
   );
 
   return (
@@ -227,7 +201,7 @@ export const EasyModelSelector = React.forwardRef<
           render={
             <button
               className={cn(
-                "relative inline-flex w-full min-w-0 items-center gap-2 rounded-full border border-input bg-background text-start text-foreground shadow-xs/5 outline-none ring-ring/24 transition before:pointer-events-none before:absolute before:inset-0 before:rounded-full before:shadow-[0_1px_--theme(--color-black/4%)] hover:bg-accent/45 focus-visible:border-ring focus-visible:ring-[3px] data-disabled:pointer-events-none data-disabled:opacity-64 dark:bg-input/32 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+                "relative inline-flex w-full min-w-0 items-center gap-2 rounded-full border border-input bg-background text-start text-foreground shadow-(--easy-shadow-surface) outline-none ring-ring/24 transition hover:bg-accent/45 focus-visible:border-ring focus-visible:ring-[3px] data-disabled:pointer-events-none data-disabled:opacity-64 dark:bg-input/32",
                 selectorSizeClassNames[size],
               )}
               style={
@@ -253,7 +227,7 @@ export const EasyModelSelector = React.forwardRef<
             </span>
           </span>
           {selectedOption?.value === "ultra" && (
-            <SparklesIcon className="size-4 text-fuchsia-500" />
+            <SparklesIcon className="size-4 text-(color:--model-selector-accent)" />
           )}
           <ChevronDownIcon
             className={cn(
@@ -265,6 +239,7 @@ export const EasyModelSelector = React.forwardRef<
         <PopoverPopup
           align={align}
           className={cn("p-0", popupWidthClassNames[size])}
+          viewportClassName="p-0 [--viewport-inline-padding:0px]"
           sideOffset={6}
         >
           <div
@@ -285,7 +260,7 @@ export const EasyModelSelector = React.forwardRef<
                     {selectedOption?.label ?? placeholder}
                   </div>
                 </div>
-                <div className="inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-1 text-muted-foreground text-xs shadow-xs/5">
+                <div className="inline-flex shrink-0 items-center gap-1 rounded-full bg-background px-2 py-1 text-muted-foreground text-xs shadow-(--easy-shadow-surface)">
                   <ZapIcon className="size-3.5 text-[var(--model-selector-accent)]" />
                   {selectedIndex + 1}/{options.length}
                 </div>
@@ -296,6 +271,7 @@ export const EasyModelSelector = React.forwardRef<
                 aria-valuemax={maxIndex}
                 aria-valuemin={0}
                 aria-valuenow={selectedIndex}
+                aria-valuetext={typeof selectedOption?.label === "string" ? selectedOption.label : selectedOption?.value}
                 className={cn(
                   "relative mt-4 h-8 cursor-pointer touch-none select-none",
                   disabled && "pointer-events-none opacity-64",
@@ -350,7 +326,7 @@ export const EasyModelSelector = React.forwardRef<
                   );
                 })}
                 <span
-                  className="absolute top-1/2 size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background shadow-lg transition-[left,background-color] duration-200"
+                  className="absolute top-1/2 size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background shadow-(--easy-shadow-popup) transition-[left,background-color] duration-200"
                   style={{
                     left: `${progress}%`,
                     backgroundColor: accentColor,
@@ -368,10 +344,10 @@ export const EasyModelSelector = React.forwardRef<
                     aria-selected={selected}
                     className={cn(
                       "flex min-h-11 w-full items-center gap-3 rounded-md px-2.5 py-2 text-start outline-none transition-colors",
-                      selected && "bg-accent text-accent-foreground",
+                      selected && "bg-primary/10",
                       option.disabled
-                        ? "pointer-events-none opacity-48"
-                        : "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground",
+                        ? "cursor-not-allowed opacity-48"
+                        : "cursor-pointer hover:bg-accent aria-selected:hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
                     )}
                     disabled={option.disabled}
                     onClick={() => {
@@ -383,7 +359,7 @@ export const EasyModelSelector = React.forwardRef<
                   >
                     <span
                       className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: option.color ?? accentColor }}
+                      style={{ backgroundColor: option.color ?? "var(--primary)" }}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">
@@ -395,9 +371,9 @@ export const EasyModelSelector = React.forwardRef<
                         </span>
                       )}
                     </span>
-                    {selected && <CheckIcon className="size-4 shrink-0" />}
+                    {selected && <CheckIcon className="size-4 shrink-0 text-(color:--model-selector-accent)" />}
                     {option.value === "ultra" && !selected && (
-                      <SparklesIcon className="size-4 shrink-0 text-fuchsia-500" />
+                      <SparklesIcon className="size-4 shrink-0" style={{ color: option.color ?? "var(--primary)" }} />
                     )}
                   </button>
                 );

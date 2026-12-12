@@ -1,0 +1,27 @@
+@layer components {
+  .easy-scrollbar {
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 140ms ease-out 260ms;
+  }
+  .easy-scrollbar[data-orientation="horizontal"] { height: 12px; }
+  .easy-scrollbar[data-orientation="vertical"] { width: 12px; }
+  .easy-scrollbar:is([data-hovering], [data-scrolling], [data-dragging]),
+  [data-slot="scroll-area-viewport"]:focus-visible ~ .easy-scrollbar {
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+  .easy-scrollbar-thumb { position: relative; }
+  .easy-scrollbar[data-orientation="horizontal"] .easy-scrollbar-thumb { height: 100%; }
+  .easy-scrollbar[data-orientation="vertical"] .easy-scrollbar-thumb { width: 100%; }
+  .easy-scrollbar-thumb::before {
+    content: "";
+    position: absolute;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  }
+  .easy-scrollbar[data-orientation="horizontal"] .easy-scrollbar-thumb::before { inset: auto 1px 2px; height: 4px; }
+  .easy-scrollbar[data-orientation="vertical"] .easy-scrollbar-thumb::before { inset-block: 1px; inset-inline-end: 2px; width: 4px; }
+  @media (prefers-reduced-motion: reduce) { .easy-scrollbar { transition: none; } }
+  @media (forced-colors: active) { .easy-scrollbar-thumb::before { forced-color-adjust: none; background: ButtonText; } }
+}

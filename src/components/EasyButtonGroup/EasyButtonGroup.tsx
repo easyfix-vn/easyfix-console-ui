@@ -19,8 +19,8 @@ export function EasyButtonGroup({
         orientation === "vertical" ? "flex-col" : "flex-row",
         attached
           ? orientation === "vertical"
-            ? "[&>[data-slot=easy-button]:not(:first-child)]:-mt-px [&>[data-slot=easy-button]:not(:first-child)]:rounded-t-none [&>[data-slot=easy-button]:not(:last-child)]:rounded-b-none"
-            : "[&>[data-slot=easy-button]:not(:first-child)]:-ml-px [&>[data-slot=easy-button]:not(:first-child)]:rounded-l-none [&>[data-slot=easy-button]:not(:last-child)]:rounded-r-none"
+            ? "[&>[data-slot$=button]:not(:first-child)]:-mt-px [&>[data-slot$=button]:not(:first-child)]:rounded-t-none [&>[data-slot$=button]:not(:last-child)]:rounded-b-none"
+            : "[&>[data-slot$=button]:not(:first-child)]:-ms-px [&>[data-slot$=button]:not(:first-child)]:rounded-s-none [&>[data-slot$=button]:not(:last-child)]:rounded-e-none"
           : "gap-2",
         className,
       )}

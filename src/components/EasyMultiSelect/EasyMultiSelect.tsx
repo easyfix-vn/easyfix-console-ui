@@ -60,7 +60,7 @@ export function EasyMultiSelect({
   const t = useEasyT();
   const [open, setOpen] = React.useState(false);
   const [keyword, setKeyword] = React.useState("");
-  const [activeIndex, setActiveIndex] = React.useState(0);
+  const [focusedValue, setFocusedValue] = React.useState<string>();
   const selectedSet = React.useMemo(() => new Set(value), [value]);
   const optionMap = React.useMemo(
     () => new Map(options.map((option) => [option.value, option])),
@@ -81,13 +81,12 @@ export function EasyMultiSelect({
         .some((text) => String(text).toLowerCase().includes(lowerKeyword)),
     );
   }, [keyword, onSearch, options]);
-  const enabledOptions = filteredOptions.filter((option) => !option.disabled);
-
-  React.useEffect(() => {
-    setActiveIndex(0);
-  }, [keyword, filteredOptions.length]);
+  const enabledOptions = React.useMemo(() => filteredOptions.filter((option) => !option.disabled), [filteredOptions]);
+  const activeIndex = focusedValue === undefined ? 0
+    : Math.max(0, enabledOptions.findIndex(option => option.value === focusedValue));
 
   function updateKeyword(next: string): void {
+    setFocusedValue(undefined);
     setKeyword(next);
     onSearch?.(next);
   }
@@ -112,12 +111,24 @@ export function EasyMultiSelect({
       return;
     }
     if (!open) return;
+    const target = event.target;
+    if (target instanceof HTMLButtonElement && target.hasAttribute("aria-pressed")) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button[aria-pressed]:enabled"));
+        const index = buttons.indexOf(target);
+        const offset = event.key === "ArrowDown" ? 1 : -1;
+        buttons[Math.max(0, Math.min(index + offset, buttons.length - 1))]?.focus();
+      }
+      // A focused option handles Enter and Space through its native button click.
+      return;
+    }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex((current) => Math.min(current + 1, enabledOptions.length - 1));
+      setFocusedValue(enabledOptions[Math.min(activeIndex + 1, enabledOptions.length - 1)]?.value);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex((current) => Math.max(current - 1, 0));
+      setFocusedValue(enabledOptions[Math.max(activeIndex - 1, 0)]?.value);
     } else if (event.key === "Enter") {
       const option = enabledOptions[activeIndex];
       if (option) {
@@ -141,7 +152,7 @@ export function EasyMultiSelect({
               aria-expanded={open}
               aria-label={placeholder ?? t("multiSelect.placeholder")}
               className={cn(
-                "flex min-h-9 w-full items-center gap-1.5 rounded-lg border border-input bg-background px-2 py-1.5 text-start text-sm shadow-xs/5 outline-none transition-shadow focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 disabled:cursor-not-allowed disabled:opacity-64",
+                "flex min-h-9 w-full items-center gap-1.5 rounded-lg border border-input bg-background px-2 py-1.5 text-start text-sm shadow-(--easy-shadow-surface) outline-none transition-shadow focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 disabled:cursor-not-allowed disabled:opacity-64",
                 !value.length && "text-muted-foreground",
               )}
               onKeyDown={handleKeyDown}
@@ -159,7 +170,7 @@ export function EasyMultiSelect({
                       aria-label={t("multiSelect.removeOption", {
                         label: optionText(option),
                       })}
-                      className="-me-1 inline-flex size-4 items-center justify-center rounded-sm hover:bg-accent"
+                      className="-me-1 inline-flex size-4 cursor-pointer items-center justify-center rounded-sm transition-colors hover:bg-accent motion-reduce:transition-none"
                       onClick={(event) => removeOption(option.value, event)}
                       role="button"
                     >
@@ -208,11 +219,13 @@ export function EasyMultiSelect({
                       key={option.value}
                       type="button"
                       disabled={option.disabled}
+                      aria-pressed={selected}
                       data-active={active || undefined}
-                      className="flex min-h-8 w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1 text-start text-sm outline-none data-[active=true]:bg-accent disabled:pointer-events-none disabled:opacity-64"
+                      className="flex min-h-8 w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1 text-start text-sm outline-none transition-colors enabled:hover:bg-accent data-[active=true]:bg-accent disabled:cursor-not-allowed disabled:opacity-64 motion-reduce:transition-none"
                       onClick={() => !option.disabled && toggleOption(option.value)}
+                      onFocus={() => setFocusedValue(option.value)}
                     >
-                      <span className="grid size-4 place-items-center text-primary">
+                      <span className="grid size-4 place-items-center text-(color:--primary)">
                         {selected && <CheckIcon className="size-4" />}
                       </span>
                       <span className="min-w-0 flex-1">

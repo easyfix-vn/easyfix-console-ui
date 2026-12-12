@@ -67,6 +67,26 @@ const tabs: EasyWorkspaceTabItem[] = [
 ];
 
 describe("EasyWorkspaceTabs", () => {
+  it("滚动到路由选中的页签，保持已可见的页签和外层滚动位置不动", () => {
+    const renderTabs = (activeKey: string) => <EasyWorkspaceTabs items={tabs} activeKey={activeKey} onSelect={vi.fn()} />;
+    const { rerender } = render(renderTabs("overview"));
+    const list = screen.getByRole("tablist");
+    const orders = screen.getByRole("tab", { name: "Orders" }).parentElement!;
+    const viewport = list.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+    const overview = screen.getByRole("tab", { name: "Overview" }).parentElement!;
+    Object.defineProperties(viewport, { clientWidth: { value: 140 }, scrollWidth: { value: 300 } });
+    vi.spyOn(viewport, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 140, 44));
+    vi.spyOn(orders, "getBoundingClientRect").mockImplementation(() => new DOMRect(200 - viewport.scrollLeft, 0, 100, 36));
+    vi.spyOn(overview, "getBoundingClientRect").mockImplementation(() => new DOMRect(-viewport.scrollLeft, 0, 70, 36));
+    viewport.parentElement!.scrollTop = 120;
+    rerender(renderTabs("orders"));
+    expect(viewport.scrollLeft).toBe(160);
+    expect(viewport.parentElement!.scrollTop).toBe(120);
+    rerender(renderTabs("overview"));
+    expect(viewport.scrollLeft).toBe(0);
+    expect(list.querySelector("[data-slot=easy-tab-indicator]")).toBeNull();
+  });
+
   it("closes a tab without selecting it or referring to a missing panel", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

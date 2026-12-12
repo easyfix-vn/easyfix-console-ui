@@ -1,16 +1,14 @@
 import type React from "react";
 import { type VariantProps } from "class-variance-authority";
-import cnFlag from "flag-icons/flags/4x3/cn.svg";
-import gbFlag from "flag-icons/flags/4x3/gb.svg";
-import vnFlag from "flag-icons/flags/4x3/vn.svg";
-import { type easyButtonVariants, EasyButton } from "@/components/EasyButton";
+import { type easyButtonVariants, EasyButton } from "../EasyButton";
 import {
   SegmentedControl,
   SegmentedControlItem,
   SegmentedControlList,
   type SegmentedControlSize,
-} from "@/components/ui/segmented-control";
+} from "../ui/segmented-control";
 import { cn } from "@/lib/utils";
+import { defaultEasyLocales } from "./options";
 
 type EasyButtonSize = NonNullable<VariantProps<typeof easyButtonVariants>["size"]>;
 
@@ -36,12 +34,6 @@ export type EasyLocaleSwitchProps = {
   size?: EasyLocaleSwitchSize;
   variant?: "default" | "pill";
 };
-
-export const defaultEasyLocales: EasyLocaleOption[] = [
-  { locale: "vi", label: "VI", flag: "vn", flagSrc: vnFlag },
-  { locale: "en-US", label: "EN", flag: "gb", flagSrc: gbFlag },
-  { locale: "zh-CN", label: "中文", flag: "cn", flagSrc: cnFlag },
-];
 
 const localeFlagSizeClasses: Record<SegmentedControlSize, string> = {
   xs: "h-3 w-4",
@@ -77,6 +69,15 @@ function getButtonSize(size: EasyLocaleSwitchSize): EasyButtonSize {
   return size as EasyButtonSize;
 }
 
+function LocaleFlag({ item, size }: { item: EasyLocaleOption; size: SegmentedControlSize }) {
+  const classes = cn("rounded-sm object-cover", localeFlagSizeClasses[size]);
+  return item.flagSrc ? (
+    <img alt="" width={16} height={12} loading="lazy" className={classes} src={item.flagSrc} />
+  ) : (
+    <span aria-hidden="true" className={cn("fi", classes, "fi-" + item.flag)} />
+  );
+}
+
 export function EasyLocaleSwitch({
   locales = defaultEasyLocales,
   value,
@@ -102,26 +103,6 @@ export function EasyLocaleSwitch({
           indicatorClassName="ring-1 ring-border/50"
         >
           {locales.map((item) => {
-            const flagEl = item.flagSrc ? (
-              <img
-                alt=""
-                className={cn(
-                  "rounded-[2px] object-cover shadow-[0_0_0_1px_rgba(0,0,0,.08)]",
-                  localeFlagSizeClasses[segmentedSize],
-                )}
-                src={item.flagSrc}
-              />
-            ) : (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "fi rounded-[2px]",
-                  localeFlagSizeClasses[segmentedSize],
-                  `fi-${item.flag}`,
-                )}
-              />
-            );
-
             return (
               <SegmentedControlItem
                 aria-label={item.label}
@@ -133,7 +114,7 @@ export function EasyLocaleSwitch({
                 title={item.label}
                 value={item.locale}
               >
-                {flagEl}
+                <LocaleFlag item={item} size={segmentedSize} />
                 {showLabel && <span>{item.label}</span>}
               </SegmentedControlItem>
             );
@@ -150,16 +131,14 @@ export function EasyLocaleSwitch({
 
         return (
           <EasyButton
+            aria-label={item.label}
             aria-pressed={active}
             key={item.locale}
             onClick={() => onChange(item.locale)}
             size={getButtonSize(size)}
             variant={active ? "default" : "outline"}
           >
-            <span
-              aria-hidden="true"
-              className={cn("fi rounded-sm", `fi-${item.flag}`)}
-            />
+            <LocaleFlag item={item} size={getSegmentedControlSize(size)} />
             {showLabel && <span>{item.label}</span>}
           </EasyButton>
         );

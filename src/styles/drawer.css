@@ -1,0 +1,100 @@
+@layer components {
+  [data-slot="easy-drawer-popup"] {
+    --easy-drawer-gutter: clamp(1rem, 4vw, 1.5rem);
+  }
+
+  .easy-drawer-body {
+    padding: 1.25rem var(--easy-drawer-gutter) 2rem;
+  }
+
+  /* Only the page-level tab strip touches the drawer edges. Align its first
+     label and panel with the header while preserving nested tabs' own spacing. */
+  .easy-drawer-body:has(> [data-slot="easy-tabs"][data-variant="navigation"]:not([data-orientation="vertical"]):only-child) {
+    padding: 0 0 2rem;
+
+    & > [data-slot="easy-tabs"] > [data-slot="easy-tabs-navigation"] {
+      padding-inline: calc(var(--easy-drawer-gutter) - 1rem) var(--easy-drawer-gutter);
+    }
+
+    & > [data-slot="easy-tabs"] > [data-slot="easy-tabs-content"] {
+      padding: .5rem var(--easy-drawer-gutter) 0;
+    }
+  }
+
+  /* Base UI can mount an already-open popup without data-starting-style. */
+  .ef-drawer-popup,
+  .ef-drawer-backdrop {
+    transition-duration: var(--easy-motion-drawer-enter);
+    transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .ef-drawer-popup {
+    transform: var(--ef-drawer-rest);
+    transition-property: transform, opacity, box-shadow, height, background-color;
+  }
+
+  .ef-drawer-popup[data-ef-drawer-position="right"] {
+    --ef-drawer-rest: translateX(var(--drawer-swipe-movement-x, 0px));
+    --ef-drawer-away: translateX(calc(100% + var(--ef-drawer-edge, 0px)));
+  }
+
+  .ef-drawer-popup[data-ef-drawer-position="left"] {
+    --ef-drawer-rest: translateX(var(--drawer-swipe-movement-x, 0px));
+    --ef-drawer-away: translateX(calc(-100% - var(--ef-drawer-edge, 0px)));
+  }
+
+  .ef-drawer-popup[data-ef-drawer-position="bottom"] {
+    --ef-drawer-rest: translateY(calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px)));
+    --ef-drawer-away: translateY(calc(100% + env(safe-area-inset-bottom, 0px) + var(--ef-drawer-edge, 0px)));
+    transition-property: transform, opacity, box-shadow, height, background-color, margin, padding;
+  }
+
+  .ef-drawer-popup[data-ef-drawer-position="top"] {
+    --ef-drawer-rest: translateY(var(--drawer-swipe-movement-y, 0px));
+    --ef-drawer-away: translateY(calc(-100% - var(--ef-drawer-edge, 0px)));
+  }
+
+  .ef-drawer-backdrop {
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+    transition-property: opacity;
+  }
+
+  .ef-drawer-popup:where([data-ending-style]),
+  .ef-drawer-backdrop:where([data-ending-style]) {
+    transition-duration: calc(var(--drawer-swipe-strength, 1) * var(--easy-motion-drawer-exit));
+  }
+
+  .ef-drawer-popup:is([data-swiping], [data-nested-drawer-swiping]),
+  .ef-drawer-backdrop[data-swiping] {
+    transition-duration: 0ms;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ef-drawer-popup:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+      transform: var(--ef-drawer-away);
+    }
+
+    .ef-drawer-backdrop:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+    }
+
+    @starting-style {
+      .ef-drawer-popup[data-open] {
+        opacity: 0;
+        transform: var(--ef-drawer-away);
+      }
+
+      .ef-drawer-backdrop[data-open] {
+        opacity: 0;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ef-drawer-popup[data-ef-drawer-position],
+    .ef-drawer-backdrop {
+      transition: none;
+    }
+  }
+}

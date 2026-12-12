@@ -101,9 +101,9 @@ export function FieldError({
   );
 }
 
-export const FieldControl: typeof FieldPrimitive.Control =
+const FieldControl: typeof FieldPrimitive.Control =
   FieldPrimitive.Control;
-export const FieldValidity: typeof FieldPrimitive.Validity =
+const FieldValidity: typeof FieldPrimitive.Validity =
   FieldPrimitive.Validity;
 
-export { FieldPrimitive };
+export { FieldControl, FieldValidity, FieldPrimitive };

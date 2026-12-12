@@ -5,8 +5,8 @@ import { EasyI18nProvider } from "@/i18n";
 import {
   isTimeAllowed,
   parseSelectableRange,
-  TimePickerPanel,
-} from "../time-picker-panel";
+} from "../time-picker-utils";
+import { TimePickerPanel } from "../time-picker-panel";
 
 describe("TimePickerPanel", () => {
   it("parses one or more inclusive selectable ranges", () => {

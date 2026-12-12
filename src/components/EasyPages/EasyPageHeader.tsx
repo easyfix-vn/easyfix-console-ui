@@ -1,8 +1,11 @@
 import type { ReactElement, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { hasSlotContent } from "@/lib/has-slot-content";
 
 export type EasyPageHeaderProps = {
   title: ReactNode;
+  /** 返回链接或按钮，使用该插槽时页首聚焦于当前记录。 */
+  back?: ReactNode;
   description?: ReactNode;
   breadcrumb?: ReactNode;
   actions?: ReactNode;
@@ -20,31 +23,36 @@ export type EasyPageMetadataProps = Omit<EasyPageHeaderProps, "className"> & {
 /** 标题、状态与主要操作组成页头；面包屑由调用方提供可访问的导航。 */
 export function EasyPageHeader({
   title,
+  back,
   description,
   breadcrumb,
   actions,
   status,
   className,
 }: EasyPageHeaderProps): ReactElement {
+  const hasBack = hasSlotContent(back);
   return (
     <header className={cn("@container/easy-page-heading min-w-0 space-y-2", className)} data-slot="easy-page-heading">
-      {breadcrumb != null && <div className="min-w-0 text-xs text-muted-foreground">{breadcrumb}</div>}
-      <div className="flex flex-col items-start justify-between gap-2 @lg/easy-page-heading:flex-row">
-        <div className="min-w-0 w-full space-y-1 @lg/easy-page-heading:flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <h1 className="min-w-0 break-words text-lg font-semibold tracking-tight text-foreground">
-              {title}
-            </h1>
-            {status != null && <div className="flex shrink-0 items-center">{status}</div>}
+      {!hasBack && hasSlotContent(breadcrumb) && <div className="min-w-0 text-xs text-muted-foreground">{breadcrumb}</div>}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-[1_1_12rem] space-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            {hasBack && <div data-slot="easy-page-back" className="flex shrink-0 items-center">{back}</div>}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className="min-w-0 wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
+                {title}
+              </h1>
+              {hasSlotContent(status) && <div className="flex min-w-0 items-center">{status}</div>}
+            </div>
           </div>
-          {description != null && (
+          {!hasBack && hasSlotContent(description) && (
             <div className="max-w-3xl text-xs leading-5 text-muted-foreground">
               {description}
             </div>
           )}
         </div>
-        {actions != null && (
-          <div className="flex max-w-full flex-wrap items-center gap-2" data-slot="easy-page-actions">
+        {hasSlotContent(actions) && (
+          <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2" data-slot="easy-page-actions">
             {actions}
           </div>
         )}

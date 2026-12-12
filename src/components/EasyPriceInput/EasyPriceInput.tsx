@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { EasyPriceText } from "@/components/EasyPriceText";
+import { EasyPriceText } from "../EasyPriceText";
 import {
   DEFAULT_PRICE_CURRENCY_OPTIONS,
   formatPriceInputValue,
@@ -28,7 +28,7 @@ import {
   type EasyPriceSize,
   type EasyPriceUnitPosition,
   type EasyPriceValue,
-} from "@/components/EasyPriceText";
+} from "../EasyPriceText";
 
 export type EasyPriceInputDisplayVariant = "default" | "tag";
 
@@ -84,7 +84,7 @@ const displaySizeClassNames: Record<EasyPriceSize, string> = {
 
 const displayVariantClassNames: Record<EasyPriceInputDisplayVariant, string> = {
   default:
-    "rounded-lg border-input bg-background text-foreground shadow-xs/5 dark:bg-input/32",
+    "rounded-lg border-input bg-background text-foreground shadow-(--easy-shadow-surface) dark:bg-input/32",
   tag: "rounded-full border-transparent bg-muted/72 text-foreground shadow-none dark:bg-muted/36",
 };
 
@@ -409,7 +409,7 @@ export const EasyPriceInput = React.forwardRef<HTMLDivElement, EasyPriceInputPro
         ) : (
           <div
             className={cn(
-              "relative inline-flex w-full items-center rounded-lg border border-input bg-background text-base text-foreground shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] sm:text-sm dark:bg-input/32",
+              "relative inline-flex w-full items-center rounded-lg border border-input bg-background text-base text-foreground shadow-(--easy-shadow-surface) ring-ring/24 easy-interactive sm:text-sm dark:bg-input/32",
               "has-focus-visible:border-ring has-focus-visible:ring-[3px]",
               displayError && "border-destructive/36",
             )}

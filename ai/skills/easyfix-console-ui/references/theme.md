@@ -1,26 +1,29 @@
-# Theme and host ownership
+# 主题与宿主 / Theme and host ownership
 
-Use this reference for app entry setup, visual styling, locale, and micro-frontend embedding. Recheck the installed version before changing setup. In the library repository, the authoritative files are `src/styles/index.css`, `src/components/ui/config-provider.tsx`, `src/i18n/index.tsx`, and the package exports.
+样式只引入一次，主题和语言由宿主统一管理。页面沿用语义色、间距和按钮层级，嵌入页复用宿主配置。
 
-## Shared styles
+## Shared styling
 
-Import `@easyfix/console-ui/styles.css` once through the application's existing style entry. Retain its existing Tailwind v4 integration when present. Do not load both a published CSS bundle and a separately compiled copy of the same library source; duplicate utilities can override newer container rules. Do not rewrite a working Tailwind pipeline merely to use this skill.
+- Import `@easyfix/console-ui/styles.css` once at the app style entry. A project compiling library sources through Tailwind should avoid loading a second compiled copy.
+- Pair `bg-background` with `text-foreground`, `bg-card` with `text-card-foreground` and `bg-primary` with `text-primary-foreground`. Use `text-muted-foreground`, `border-border` and `ring-ring` for secondary text, boundaries and focus.
+- Keep the existing compact spacing and radii. Use one frame for filters, results and pagination. Emphasize one action per task area. Use the table toolbar for Create or bulk actions and the form footer for Save. Use `outline` or `ghost` for secondary actions.
+- Label controls and icon-only actions. Pair status colors with text or icons and verify keyboard focus and contrast in both themes.
 
-Current theme facts:
+实心主按钮沿用宿主 `--primary`，默认为品牌橙 #ff8624，文字和图标使用白色 text-primary-foreground。默认白字对比度约 2.42:1，低于普通文字 AA 的 4.5:1。链接和选中文字用 text-primary，输入框中性边框用 input，键盘焦点用 ring，错误状态用 destructive。悬停和按下依次使用 `--primary-hover`、`--primary-active`，保持白色前景，避免叠黑色遮罩。深色主题使用 background、card、popover 区分画布、内容和浮层。保留 Logo 的原始资源。
 
-- `--primary`, `--ring`, and `--sidebar-primary` are `#f18a38` in both light and dark themes.
-- Page code consumes `bg-primary`, `text-primary`, `text-primary-foreground`, `bg-background`, `text-foreground`, `bg-card`, `text-card-foreground`, `bg-muted`, `text-muted-foreground`, `border-border`, and `ring-ring` as appropriate.
-- Existing `Button`/`EasyButton` variants already apply the shared primary and focus styling. Prefer them to manually recoloring a button.
-- Border radius is tokenized (`--radius` currently `0.4rem`). Preserve existing component radii and compact spacing; do not add oversized cards, pervasive shadows, gradients, or a new brand palette without a requirement.
-- Use visible labels, text/icons for statuses, and focus indicators. Token reuse does not replace checking contrast in the final rendered state.
+## 选中态
 
-## One document-level owner
+工作台侧栏、TagView 与业务标签分别使用 EasyNavigationMenu、EasyWorkspaceTabs 和 EasyTabContainer。选中文字使用 `text-primary`，实心指示标记沿用宿主 `--primary`。示例与业务页面均复用这些组件的激活态、指示线、悬停过渡及键盘反馈。
 
-`ConfigProvider` accepts `locale`, `theme`, `timeZone`, `messages`, `prefix`, and `children`. `theme` is `"light" | "dark" | "system"`; supported built-in locales are `"zh-CN" | "en-US" | "vi"`.
+Steps 的当前与已完成标记、Switch、RadioGroup、RadioCards、CheckboxGroup、CheckboxCards 和 Calendar 共用宿主 `--primary`，默认为 `#FF8624`。已选标记在悬停时保持主题色，轮廓仅在键盘聚焦时显示。卡片通过原有边框换色表示选中，标题沿用正文色。日历范围首尾为实心，中间日期使用主题色浅底配正文色。
 
-It writes `.dark` and `lang` on `document.documentElement`. Nesting one does **not** scope those changes to its subtree. Use one document-level owner and integrate with any owner already present. An embedded micro-frontend must follow the host's theme/locale contract instead of competing to update the document. `prefix` is reserved for future namespace support; it neither prefixes current CSS classes nor isolates styles.
+开关滑块、单选圆点、复选勾与半选横线、实心日期数字在亮暗主题均为白色。白色与默认品牌橙的对比度为 2.42:1，低于控件标记常用的 3:1 及普通文字的 4.5:1。保留开关位置、勾形、步骤序号等状态线索。
 
-Only for a standalone application with no existing provider, an entry boundary can look like this:
+## Providers
+
+`ConfigProvider` writes `.dark` and `lang` on the document root. One owner controls theme, locale and time zone. Embedded pages inherit the host contract. `prefix` does not isolate CSS. Built-in themes are `light`, `dark` and `system`. Easyfix runtime apps keep `zh-CN`, `en-US` and `vi` in sync.
+
+For a standalone app without an existing provider, use an entry boundary like this.
 
 ```tsx
 import type { ReactNode } from "react";
@@ -38,4 +41,18 @@ export function StandaloneProviders({ children, locale, messages }: {
 }
 ```
 
-For local component translations without changing global theme/language, `EasyI18nProvider` accepts `locale`, `messages`, and `children`. Its `messages` is the dictionary for the selected locale, not a map of all locales. Feed business `labelKey`/`headerKey` paths through that dictionary, or pass translated strings when the host's translation system supplies them. Keep the host's locale state authoritative.
+For local translations, pass `locale` and the selected language’s message dictionary to `EasyI18nProvider`. Use dictionary paths for `labelKey` and `headerKey` or translated strings supplied by the host.
+
+## 水印 / Watermark
+
+水印由应用入口的 ConfigProvider.watermark 管理。content 接受文字或静态 JSX，gap 为水平、垂直间距，rotate 为角度，opacity 为 0 到 1，enabled 控制启停，局部面板使用 Watermark 和定位宿主。全局未配置时关闭；显式传入定位元素 container 可限定覆盖范围，null 等待元素挂载。大面积优先用文字，标记内只放装饰内容。打印样式自动隐藏水印。
+
+`<ConfigProvider watermark={{ content: "Easyfix", gap: [128, 88], rotate: -22, opacity: 0.09 }}>{children}</ConfigProvider>`
+
+## Workspace surfaces
+
+`EasyPageLayout` draws static `dots` behind the main content. Choose `workspaceTexture="none"` for a plain workspace, or set `workspaceTextureOpacity` from 0 to 1. For a custom canvas use a relative isolated host, render `TextureOverlay` first, and put foreground content in solid cards. Keep filter, toolbar, rows and pagination on the built-in table surface.
+
+## Form actions
+
+Align Cancel and Submit to the trailing edge on a transparent row. Use the standard secondary and primary button variants. Place a short hint by the control it explains.

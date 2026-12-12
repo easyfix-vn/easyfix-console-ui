@@ -1,19 +1,15 @@
 # Implement an Easyfix search-table page
 
-Implement `{page_name}` in `{project_path}`: `{requirements}`.
-Data/API contract: `{data_contract}`; filters, columns, and actions: `{filters_columns_actions}`; mode: `{remote_or_local_demo}`.
+Build `{page_name}` in `{project_path}` for `{requirements}`. Use `{data_contract}` and `{filters_columns_actions}` in `{remote_or_local_demo}` mode.
 
-Use `$easyfix-console-ui` when available; my explicit requirements take precedence. Inspect the installed version, exported types, existing API adapters, and similar pages first. Do not guess APIs or fabricate service URLs.
+Use `$easyfix-console-ui` when available. Check installed `@easyfix/console-ui` types and reuse host theme and translations.
 
-1. Use `EasySearchTablePage` with `title` and `tableProps`. It already contains a page container and the integrated search form; do not add duplicate `EasyPageContainer`, filters, or wrapper cards. Use `EasySearchForm` directly only for genuinely independent filtering.
-2. Provide the actual required table props: `columns`, `searchFields`, `data`, `total`, `page`, `pageSize`, and `onSearch`. Columns use `key`, `headerKey`, and optional `render(value, record)`; search fields use `key`, `labelKey`, and `type`, supporting `input/select/dateRange/custom`. Do not assume `request`, `pagination`, `rowKey`, `onAdd`, or `onRowClick` exists.
-3. Default `searchMode="auto"` submits text on blur/Enter and selection controls on change. Use `manual` when drafts require confirmation. Preserve the component's throttling, defaults, folding, and container-column logic instead of duplicating them in the page.
-4. Let the parent own data/pagination and explicitly perform the initial load. Treat each complete `onSearch` payload as the new query; blindly merging old filters breaks reset. Paging must retain submitted filters without prematurely applying manual drafts. Keep rapid changes and asynchronous results consistent with the final query.
-5. Remote data uses existing API adapters with loading, error/retry, empty states, and stale-response handling. Avoid additional effects that duplicate requests. Local examples filter before slicing pages and clearly identify demo data. Built-in sorting and export operate on supplied rows; do not claim automatic global remote sorting or export.
-6. Use `toolbarActions` for toolbar commands and column `render` for row actions. A custom empty state can use `renderEmptyContent({ view, searchValues, reset })`. Link selected-record context through business state and real action callbacks, not invented row-selection props.
-7. Controlled standalone forms need `values` + `onValuesChange`. Reset notifies default values and then calls either `onReset` or the default `onSearch`. Supplying `onReset` makes the caller responsible for the reset query; do not add a duplicate call. Preserve custom `null/false/0` values.
-8. In an existing host shell, implement only page content. Use `EasyPageLayout`, a rail, three-level menus, workspace tabs, and a linked aside only for a complete workbench. Keep compact density and adapt filters, actions, pagination, and table scrolling to actual container width.
-9. Use semantic theme tokens; primary is currently `#f18a38`, without hardcoding it into pages. Reuse the style entry and project i18n, including all three locales in Easyfix runtime projects. The host owns theme/locale: do not add an embedded `ConfigProvider` that writes global `<html>` state. Local translations may use `EasyI18nProvider`; `prefix` does not isolate CSS.
-10. New/edit modal drawers use library components with all three dismissal flags explicitly false: `closeOnBackdropClick`, `closeOnEscape`, and `closeOnSwipe`. Close only through cancel/close or successful save; retain inputs after failure.
+- Pass `title` and `tableProps` to `EasySearchTablePage`. Enable `showTitle` for a visible heading. The built-in `EasySearchTable` includes filters, results and pagination.
+- Define `columns` and `searchFields`. Keep Search and Reset with the fields. Include only requested and permitted actions. Put Create and bulk actions in `toolbarStart` and result tools in `toolbarEnd`.
+- Load on entry and replace committed filters via `onSearch(params)`. The table owns drafts. Only standalone `EasySearchForm` accepts `values/onValuesChange`. Page with submitted filters.
+- Filter and sort before paging. Pass the current slice as `data` and the match count as `total`. Sync `page` and `pageSize`. Restart at page one after query or sort changes. Use `onSort` for global ordering when required.
+- Set `showExport={false}` if export is out of scope or unauthorized. Built-in CSV covers supplied rows. Use the project API for full exports. Add preview, detail routes or URL restoration only when required.
 
-Implement and verify search, clear/reset, paging, page-size changes, submitted filters versus drafts, empty/error/loading states, light/dark themes, and narrow containers. Run applicable type checks, tests, and builds, and report files and results. This template adds no authorization for local skill installation, commits/pushes, package publication, or deployment; existing explicit authorization remains valid.
+Check reset, paging with manual drafts, empty results, retry, narrow layouts and enabled actions. Run relevant project checks and report results and gaps.
+
+[List](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/examples/search-table) · [Preview](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/examples/search-table?preview=EF-20261001) · [Full record](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/examples/detail?id=EF-20261001)

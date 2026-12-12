@@ -3,6 +3,13 @@ import { describe, expect, it } from "vitest";
 import { EasyPageContainer } from "./EasyPageContainer";
 
 describe("EasyPageContainer", () => {
+  it("按父级可用宽度收缩并继承工作台密度，独立使用时保留原间距", () => {
+    const { container } = render(<EasyPageContainer>列表</EasyPageContainer>);
+    const page = container.querySelector("[data-slot=easy-page-container]");
+    expect(page).toHaveClass("w-full", "min-w-0", "space-y-[var(--easy-page-gap,1.5rem)]");
+    expect(screen.getByText("列表")).toHaveClass("min-w-0", "space-y-[var(--easy-page-gap,1.5rem)]");
+  });
+
   it("渲染子内容", () => {
     render(
       <EasyPageContainer>

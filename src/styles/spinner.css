@@ -1,0 +1,43 @@
+.ef-spinner-track {
+  stroke: var(--spinner-track, color-mix(in srgb, currentColor 24%, transparent));
+}
+
+.ef-spinner-rotation,
+.ef-spinner-sweep {
+  transform-origin: center;
+}
+
+.ef-spinner-rotation { animation: ef-spinner-rotate 1.2s linear infinite; }
+.ef-spinner-sweep { animation: ef-spinner-sweep 4.2s ease-in-out infinite; }
+.ef-spinner-arc { animation: ef-spinner-arc 3.3s ease-in-out infinite; }
+
+@keyframes ef-spinner-rotate {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes ef-spinner-sweep {
+  0% { transform: rotate(0); }
+  22% { transform: rotate(1turn); }
+  47% { transform: rotate(2turn); }
+  68% { transform: rotate(3turn); }
+  100% { transform: rotate(4turn); }
+}
+
+@keyframes ef-spinner-arc {
+  0%, 100% { stroke-dasharray: 32 100; }
+  16% { stroke-dasharray: 11 100; }
+  37% { stroke-dasharray: 59 100; }
+  55% { stroke-dasharray: 20 100; }
+  74% { stroke-dasharray: 68 100; }
+  90% { stroke-dasharray: 27 100; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-spinner-rotation { animation-duration: 3s; }
+  .ef-spinner-sweep, .ef-spinner-arc { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .ef-spinner-track { stroke: GrayText; }
+  .ef-spinner-arc { stroke: CanvasText; }
+}

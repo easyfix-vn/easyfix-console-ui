@@ -3,12 +3,10 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { XIcon } from "lucide-react";
 import * as React from "react";
+import { useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-export const PopoverCreateHandle: typeof PopoverPrimitive.createHandle =
-  PopoverPrimitive.createHandle;
-
-export const Popover: typeof PopoverPrimitive.Root = PopoverPrimitive.Root;
+const Popover: typeof PopoverPrimitive.Root = PopoverPrimitive.Root;
 
 export function PopoverTrigger({
   className,
@@ -56,30 +54,32 @@ export function PopoverPopup({
   anchor?: PopoverPrimitive.Positioner.Props["anchor"];
   viewportClassName?: string;
 }): React.ReactElement {
+  // Size the idle positioner from the popup (including explicit or anchor-relative widths).
+  // Base UI's measured sizes and absolute anchoring apply while switching trigger content.
   return (
     <PopoverPrimitive.Portal {...portalProps}>
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none"
+        className="z-50 w-max max-w-(--available-width) has-[[data-slot=popover-viewport][data-transitioning]]:h-(--positioner-height) has-[[data-slot=popover-viewport][data-transitioning]]:w-(--positioner-width) transition-[top,left,right,bottom,transform] data-instant:transition-none motion-reduce:transition-none motion-reduce:duration-0"
         data-slot="popover-positioner"
         side={side}
         sideOffset={sideOffset}
       >
         <PopoverPrimitive.Popup
-          className={cn(
-            "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding text-sm text-popover-foreground shadow-lg/5 outline-none transition-[width,height,scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] has-data-[slot=calendar]:rounded-xl has-data-[slot=calendar]:before:rounded-[calc(var(--radius-xl)-1px)] data-starting-style:scale-98 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+          className={state => cn(
+            "relative not-has-[[data-slot=popover-viewport][data-transitioning]]:relative! flex max-w-full wrap-anywhere h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding text-sm text-popover-foreground shadow-(--easy-shadow-popup) outline-none transition-[width,height,scale,opacity] motion-reduce:transition-none motion-reduce:duration-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0",
             tooltipStyle &&
-              "w-fit text-balance rounded-md text-xs shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]",
-            className,
+              "w-fit text-balance text-xs",
+            typeof className === "function" ? className(state) : className,
           )}
           data-slot="popover-popup"
           {...props}
         >
           <PopoverPrimitive.Viewport
             className={cn(
-              "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) py-4 [--viewport-inline-padding:--spacing(4)] has-data-[slot=calendar]:p-2 data-instant:transition-none **:data-current:data-ending-style:opacity-0 **:data-current:data-starting-style:opacity-0 **:data-previous:data-ending-style:opacity-0 **:data-previous:data-starting-style:opacity-0 **:data-current:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-current:opacity-100 **:data-previous:opacity-100 **:data-current:transition-opacity **:data-previous:transition-opacity",
+              "relative size-full min-w-0 max-w-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) py-4 [--viewport-inline-padding:--spacing(4)] has-data-[slot=calendar]:p-2 data-instant:transition-none motion-reduce:transition-none motion-reduce:duration-0 **:data-current:data-ending-style:opacity-0 **:data-current:data-starting-style:opacity-0 **:data-previous:data-ending-style:opacity-0 **:data-previous:data-starting-style:opacity-0 **:data-current:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-current:opacity-100 **:data-previous:opacity-100 **:data-current:transition-opacity **:data-previous:transition-opacity motion-reduce:**:data-current:transition-none motion-reduce:**:data-previous:transition-none",
               tooltipStyle
                 ? "py-1 [--viewport-inline-padding:--spacing(2)]"
                 : "not-data-transitioning:overflow-y-auto",
@@ -96,14 +96,15 @@ export function PopoverPopup({
 }
 
 export function PopoverClose({
-  "aria-label": ariaLabel = "Close",
+  "aria-label": ariaLabel,
   children,
   className,
   ...props
 }: PopoverPrimitive.Close.Props): React.ReactElement {
+  const t = useEasyT();
   return (
     <PopoverPrimitive.Close
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? (children == null ? t("actions.close") : undefined)}
       className={cn(
         "inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-transparent text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
         className,
@@ -145,4 +146,4 @@ export function PopoverDescription({
   );
 }
 
-export { PopoverPrimitive, PopoverPopup as PopoverContent };
+export { Popover, PopoverPrimitive, PopoverPopup as PopoverContent };

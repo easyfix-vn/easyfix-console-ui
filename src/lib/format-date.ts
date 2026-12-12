@@ -1,4 +1,4 @@
-import type { EasyLocale } from "@/i18n";
+import type { EasyLocale } from "../i18n";
 
 /**
  * 轻量日期格式化（无外部依赖）。支持以下 token：

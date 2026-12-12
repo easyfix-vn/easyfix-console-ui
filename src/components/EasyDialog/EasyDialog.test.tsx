@@ -93,12 +93,25 @@ describe("EasyDialog", () => {
     expect(screen.getByText("Body content")).toBeInTheDocument();
   });
 
+  it("uses Dialog width presets and keeps custom popup styles", () => {
+    render(
+      <EasyDialogRoot defaultOpen>
+        <EasyDialogPopup width="3xl" style={{ opacity: 0.9 }}>
+          <EasyDialogTitle>Review</EasyDialogTitle>
+        </EasyDialogPopup>
+      </EasyDialogRoot>,
+    );
+    const popup = screen.getByRole("dialog");
+    expect(popup).toHaveClass("max-w-3xl");
+    expect(popup).toHaveStyle({ opacity: "0.9" });
+  });
+
   it("applies width prop as inline style", async () => {
     const user = userEvent.setup();
     render(
       <EasyDialogRoot>
         <EasyDialogTrigger render={<EasyButton>Open</EasyButton>} />
-        <EasyDialogPopup width="800px">
+        <EasyDialogPopup width="800px" style={() => ({ color: "red" })}>
           <EasyDialogBody>Content</EasyDialogBody>
         </EasyDialogPopup>
       </EasyDialogRoot>,
@@ -109,6 +122,6 @@ describe("EasyDialog", () => {
       expect(screen.getByText("Content")).toBeInTheDocument(),
     );
     const popup = screen.getByText("Content").closest("[data-slot='easy-dialog-popup']");
-    expect(popup).toHaveStyle({ maxWidth: "800px" });
+    expect(popup).toHaveStyle({ maxWidth: "800px", color: "rgb(255, 0, 0)" });
   });
 });

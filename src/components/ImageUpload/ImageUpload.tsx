@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -19,6 +20,7 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type Announcements,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -34,7 +36,6 @@ import {
   ImagePlus,
   Info,
   Pencil,
-  Scaling,
   Trash2,
   X,
 } from "lucide-react";
@@ -43,9 +44,6 @@ import {
   Input,
   Popconfirm,
   Spinner,
-  Tooltip,
-  TooltipPopup,
-  TooltipTrigger,
 } from "@/components/ui";
 import { useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -72,25 +70,22 @@ type ImageItem = {
   url: string;
 };
 
-let nextImageItemId = 0;
+type ImageList = {
+  source: string[];
+  items: ImageItem[];
+  nextId: number;
+};
 
-function createImageItem(url: string): ImageItem {
-  nextImageItemId += 1;
-  return { id: `image-upload-${nextImageItemId}`, url };
-}
-
-function normalizeImageUrls(urls: string[]): string[] {
-  return urls.filter((url) => url.trim().length > 0);
-}
-
-function reconcileImageItems(previous: ImageItem[], urls: string[]): ImageItem[] {
-  const unused = [...previous];
-  return normalizeImageUrls(urls).map((url) => {
+function reconcileImageItems(source: string[], fieldId: string, previous?: ImageList): ImageList {
+  const unused = previous ? [...previous.items] : [];
+  let nextId = previous?.nextId ?? 0;
+  const items = source.filter(url => url.trim()).map((url) => {
     const existingIndex = unused.findIndex((item) => item.url === url);
-    if (existingIndex < 0) return createImageItem(url);
+    if (existingIndex < 0) return { id: `${fieldId}-${nextId++}`, url };
     const [existing] = unused.splice(existingIndex, 1);
     return existing;
   });
+  return { source, items, nextId };
 }
 
 function resolveImageSize(size: ImageUploadSize): ImageSizeStyle {
@@ -159,102 +154,31 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 function isValidImageUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value);
+  try {
+    return /^https?:$/.test(new URL(value).protocol) && /^https?:\/\//i.test(value);
+  } catch {
+    return false;
+  }
 }
 
-type UploadSizeMetaProps = {
-  sizeLabel: string;
-  sizeAriaLabel: string;
-};
-
-function UploadSizeMeta({
-  sizeLabel,
-  sizeAriaLabel,
-}: UploadSizeMetaProps) {
-  return (
-    <span className="flex w-full items-center justify-center px-3 text-center text-xs leading-4 text-muted-foreground">
-      <span className="flex max-w-full items-center justify-center gap-1" aria-label={sizeAriaLabel}>
-        <Scaling className="size-3 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 break-words">{sizeLabel}</span>
-      </span>
-    </span>
-  );
-}
-
-type UploadHintProps = {
-  hint: ReactNode;
-  hintLabel: string;
-  sizeHint: string;
-  formatsHint: string;
-  sizePixels: number;
-  multiple: boolean;
-  count: number;
-  maxCount: number;
-};
-
-function UploadHint({
-  hint,
-  hintLabel,
-  sizeHint,
-  formatsHint,
-  sizePixels,
-  multiple,
-  count,
-  maxCount,
-}: UploadHintProps) {
-  return (
-    <div
-      className="flex min-w-0 max-w-full items-center gap-1.5 text-xs leading-4 text-muted-foreground"
-      style={multiple ? undefined : { width: sizePixels }}
-    >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-primary/70 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-              aria-label={hintLabel}
-            />
-          }
-        >
-          <Info className="size-3.5" aria-hidden="true" />
-        </TooltipTrigger>
-        <TooltipPopup side="top" align="start">
-          <div className="max-w-xs space-y-1 whitespace-normal break-words">
-            {hint ? <div>{hint}</div> : null}
-            <div>{sizeHint}</div>
-            <div>{formatsHint}</div>
-          </div>
-        </TooltipPopup>
-      </Tooltip>
-      {hint ? (
-        <span
-          className="min-w-0 flex-1 truncate"
-          title={typeof hint === "string" ? hint : undefined}
-        >
-          {hint}
-        </span>
-      ) : null}
-      {multiple ? (
-        <span className="shrink-0 text-muted-foreground/75">
-          ({count}/{maxCount})
-        </span>
-      ) : null}
-    </div>
-  );
+function formatFileLimit(bytes: number) {
+  const unit = bytes >= 1024 * 1024 ? "MB" : bytes >= 1024 ? "KB" : "B";
+  const divisor = unit === "MB" ? 1024 * 1024 : unit === "KB" ? 1024 : 1;
+  return `${Number((bytes / divisor).toFixed(2))} ${unit}`;
 }
 
 type ImageUploadBaseProps = {
   /** 上传文件并返回最终可访问的图片 URL。 */
   onUpload: ImageUploadHandler;
   onUploadingChange?: (uploading: boolean) => void;
+  /** 文件校验失败或上传请求失败时通知应用。 */
   onUploadError?: ImageUploadErrorHandler;
   disabled?: boolean;
   folder?: string;
   size?: ImageUploadSize;
   /** 是否展示已上传图片和上传 tile 的外框；默认为 true。 */
   showPreviewBorder?: boolean;
-  /** 提示行文本；不传时默认只展示提示图标。 */
+  /** 补充上传说明，显示在尺寸和格式之后。 */
   tip?: ReactNode;
   allowUrlInput?: boolean;
   urlPlaceholder?: string;
@@ -292,44 +216,6 @@ type InternalImageUploadProps = ImageUploadBaseProps & {
   maxCount: number;
 };
 
-type UrlInputProps = {
-  draft: string;
-  placeholder: string;
-  disabled: boolean;
-  onChange: (value: string) => void;
-  onBlur: () => void;
-  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-};
-
-function UrlInput({
-  draft,
-  placeholder,
-  disabled,
-  onChange,
-  onBlur,
-  onKeyDown,
-}: UrlInputProps) {
-  const handleChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      onChange(event.target.value);
-    },
-    [onChange],
-  );
-
-  return (
-    <Input
-      type="url"
-      size="sm"
-      value={draft}
-      placeholder={placeholder}
-      disabled={disabled}
-      onChange={handleChange}
-      onBlur={onBlur}
-      onKeyDown={onKeyDown}
-    />
-  );
-}
-
 type SortableImageItemProps = {
   item: ImageItem;
   index: number;
@@ -338,19 +224,12 @@ type SortableImageItemProps = {
   showPreviewBorder: boolean;
   disabled: boolean;
   uploading: boolean;
-  editing: boolean;
   allowUrlInput: boolean;
-  urlDraft: string;
-  urlPlaceholder: string;
   preview?: ImageUploadPreview;
   renderPreview?: (url: string, index: number) => ReactNode;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onChooseFile: (id: string) => void;
-  onUrlChange: (value: string) => void;
-  onCommitUrl: () => void;
-  onCancelEdit: () => void;
-  onUrlKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   deleteConfirmTitle: string;
   deleteConfirmDescription: string;
   deleteConfirmLabel: string;
@@ -362,6 +241,8 @@ type SortableImageItemProps = {
   previewAlt: string;
 };
 
+const tileAction = "pointer-events-auto absolute inline-flex size-6 items-center justify-center rounded-md border bg-background/95 text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-3.5";
+
 function SortableImageItem({
   item,
   index,
@@ -370,19 +251,12 @@ function SortableImageItem({
   showPreviewBorder,
   disabled,
   uploading,
-  editing,
   allowUrlInput,
-  urlDraft,
-  urlPlaceholder,
   preview,
   renderPreview,
   onEdit,
   onDelete,
   onChooseFile,
-  onUrlChange,
-  onCommitUrl,
-  onCancelEdit,
-  onUrlKeyDown,
   deleteConfirmTitle,
   deleteConfirmDescription,
   deleteConfirmLabel,
@@ -403,13 +277,13 @@ function SortableImageItem({
     isDragging,
   } = useSortable({
     id: item.id,
-    disabled: disabled || uploading,
+    disabled: !showDragHandle || disabled || uploading,
   });
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
     zIndex: isDragging ? 1 : undefined,
-    width: sizePixels,
+    width: Math.max(sizePixels, 56),
   };
   const handleEdit = useCallback(() => onEdit(item.id), [item.id, onEdit]);
   const handleDelete = useCallback(() => onDelete(item.id), [item.id, onDelete]);
@@ -417,7 +291,6 @@ function SortableImageItem({
     () => onChooseFile(item.id),
     [item.id, onChooseFile],
   );
-  const handleCancelEdit = useCallback(() => onCancelEdit(), [onCancelEdit]);
   const customPreview = renderPreview ?? preview;
   const previewContent =
     typeof customPreview === "function" ? (
@@ -432,21 +305,55 @@ function SortableImageItem({
       )
     );
 
+  const smallPreview = sizePixels < 56;
+  const controls = (
+    <div className={cn(
+      "pointer-events-none",
+      smallPreview ? "relative mt-1 size-14" : "absolute inset-0 transition-opacity motion-reduce:transition-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100",
+    )}>
+      {showDragHandle && (
+        <button
+          ref={setActivatorNodeRef} type="button" className={cn(tileAction, "start-0.5 top-0.5 touch-none cursor-grab active:cursor-grabbing")}
+          {...attributes} {...listeners} disabled={disabled || uploading} aria-label={dragLabel} title={dragLabel}
+        >
+          <GripVertical aria-hidden="true" />
+        </button>
+      )}
+      <button type="button" className={cn(tileAction, "bottom-0.5 start-0.5")} onClick={handleChooseFile}
+        disabled={disabled || uploading} aria-label={replaceLabel} title={replaceLabel}>
+        <ImageUpIcon aria-hidden="true" />
+      </button>
+      {allowUrlInput && (
+        <button type="button" className={cn(tileAction, "bottom-0.5 end-0.5")} onClick={handleEdit}
+          data-image-url-edit={item.id} disabled={disabled || uploading} aria-label={editLabel} title={editLabel}>
+          <Pencil aria-hidden="true" />
+        </button>
+      )}
+      <Popconfirm title={deleteConfirmTitle} description={deleteConfirmDescription}
+        confirmText={deleteConfirmLabel} cancelText={deleteCancelLabel} onConfirm={handleDelete}>
+        <button type="button" className={cn(tileAction, "end-0.5 top-0.5 hover:text-destructive")}
+          disabled={disabled || uploading} aria-label={deleteConfirmTitle} title={deleteConfirmTitle}>
+          <Trash2 aria-hidden="true" />
+        </button>
+      </Popconfirm>
+    </div>
+  );
   return (
     <div
       ref={setNodeRef}
       style={style}
       className={cn(
-        "group flex w-fit flex-col gap-0.5",
+        "group max-w-full",
         isDragging && "opacity-70",
       )}
+      role="group" aria-label={previewAlt}
       data-image-upload-id={item.id}
     >
       <div
         className={cn(
-          "relative overflow-hidden rounded-xl transition-shadow",
+          "relative max-w-full overflow-hidden rounded-lg",
           showPreviewBorder
-            ? "border border-border/70 bg-muted/20 shadow-sm group-hover:border-primary/45 group-hover:shadow-md"
+            ? "border bg-muted/20"
             : "border-0 bg-transparent shadow-none",
           sizeStyle.className,
         )}
@@ -454,170 +361,17 @@ function SortableImageItem({
       >
         <div
           className="flex size-full min-h-0 min-w-0 items-center justify-center overflow-hidden [&_img]:max-h-full [&_img]:max-w-full"
-          aria-label={previewAlt}
         >
           {previewContent}
         </div>
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/75 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" />
-        <div className="absolute bottom-2 left-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          {showDragHandle ? (
-            <button
-              ref={setActivatorNodeRef}
-              type="button"
-              className="pointer-events-auto rounded-lg bg-background/85 p-1.5 text-muted-foreground shadow-sm backdrop-blur hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-              {...attributes}
-              {...listeners}
-              aria-label={dragLabel}
-            >
-              <GripVertical className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="pointer-events-auto rounded-lg bg-background/85 p-1.5 text-muted-foreground shadow-sm backdrop-blur hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-            onClick={handleChooseFile}
-            disabled={disabled || uploading}
-            aria-label={replaceLabel}
-          >
-            <ImageUpIcon className="size-3.5" aria-hidden="true" />
-          </button>
-          {allowUrlInput ? (
-            <button
-              type="button"
-              className="pointer-events-auto rounded-lg bg-background/85 p-1.5 text-muted-foreground shadow-sm backdrop-blur hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-              onClick={handleEdit}
-              disabled={disabled || uploading}
-              aria-label={editLabel}
-            >
-              <Pencil className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-        <div className="absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          <Popconfirm
-            title={deleteConfirmTitle}
-            description={deleteConfirmDescription}
-            confirmText={deleteConfirmLabel}
-            cancelText={deleteCancelLabel}
-            onConfirm={handleDelete}
-          >
-            <button
-              type="button"
-              className="pointer-events-auto rounded-lg bg-background/85 p-1.5 text-muted-foreground shadow-sm backdrop-blur hover:bg-destructive hover:text-white dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
-              disabled={disabled || uploading}
-              aria-label={deleteConfirmTitle}
-            >
-              <Trash2 className="size-3.5" aria-hidden="true" />
-            </button>
-          </Popconfirm>
-        </div>
+        {!smallPreview && controls}
         {uploading ? (
           <div className="absolute inset-0 flex items-center justify-center bg-background/70 backdrop-blur-[1px]">
             <Spinner />
           </div>
         ) : null}
       </div>
-      {editing && allowUrlInput ? (
-        <div className="flex w-full min-w-0 items-center gap-1.5">
-          <div className="min-w-0 flex-1">
-            <UrlInput
-              draft={urlDraft}
-              placeholder={urlPlaceholder}
-              disabled={disabled || uploading}
-              onChange={onUrlChange}
-              onBlur={onCommitUrl}
-              onKeyDown={onUrlKeyDown}
-            />
-          </div>
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="outline"
-            className="shrink-0"
-            disabled={disabled || uploading}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={handleCancelEdit}
-            aria-label={deleteCancelLabel}
-            title={deleteCancelLabel}
-          >
-            <X className="size-3.5" aria-hidden="true" />
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-type AddImageTileProps = {
-  sizeStyle: ImageSizeStyle;
-  sizePixels: number;
-  showPreviewBorder: boolean;
-  meta: ReactNode;
-  disabled: boolean;
-  uploading: boolean;
-  allowUrlInput: boolean;
-  draft: string;
-  placeholder: string;
-  uploadLabel: string;
-  onChooseFile: () => void;
-  onDraftChange: (value: string) => void;
-  onCommitUrl: () => void;
-  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  emptyPreview?: ReactNode;
-};
-
-function AddImageTile({
-  sizeStyle,
-  sizePixels,
-  showPreviewBorder,
-  meta,
-  disabled,
-  uploading,
-  allowUrlInput,
-  draft,
-  placeholder,
-  uploadLabel,
-  onChooseFile,
-  onDraftChange,
-  onCommitUrl,
-  onKeyDown,
-  emptyPreview,
-}: AddImageTileProps) {
-  const handleDraftChange = useCallback(
-    (value: string) => onDraftChange(value),
-    [onDraftChange],
-  );
-  return (
-    <div className="flex w-fit flex-col gap-0.5" style={{ width: sizePixels }}>
-      <button
-        type="button"
-        className={cn(
-          "flex flex-col items-center justify-center gap-1 rounded-xl text-muted-foreground transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-          showPreviewBorder
-            ? "border border-dashed border-border/80 bg-muted/10 shadow-inner hover:border-primary/55 hover:bg-primary/5 hover:text-foreground"
-            : "border-0 bg-transparent shadow-none hover:bg-transparent hover:text-foreground",
-          sizeStyle.className,
-        )}
-        style={sizeStyle.style}
-        onClick={onChooseFile}
-        disabled={disabled || uploading}
-        aria-label={uploadLabel}
-      >
-        {uploading ? <Spinner /> : emptyPreview ?? <ImagePlus className="size-6" aria-hidden="true" />}
-        {meta}
-      </button>
-      {allowUrlInput ? (
-        <div className="w-full min-w-0">
-          <UrlInput
-            draft={draft}
-            placeholder={placeholder}
-            disabled={disabled || uploading}
-            onChange={handleDraftChange}
-            onBlur={onCommitUrl}
-            onKeyDown={onKeyDown}
-          />
-        </div>
-      ) : null}
+      {smallPreview && controls}
     </div>
   );
 }
@@ -647,7 +401,11 @@ function ImageUploadField({
   const t = useEasyT();
   const inputRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(true);
-  const [items, setItems] = useState<ImageItem[]>(() => reconcileImageItems([], value));
+  const fieldId = useId();
+  const [list, setList] = useState(() => reconcileImageItems(value, fieldId));
+  const { items } = list;
+  const latestList = useRef({ list, maxCount });
+  useEffect(() => { latestList.current = { list, maxCount }; }, [list, maxCount]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -669,66 +427,51 @@ function ImageUploadField({
     [acceptedFormats],
   );
   const acceptedFormatsLabel = formatAcceptedFormats(resolvedAcceptedFormats);
-  const sizeLabels = {
-    sm: "64 × 64 px",
-    md: "96 × 96 px",
-    lg: "128 × 128 px",
-  } as const;
-  const resolvedSizeHint = t("imageUpload.sizeHint", {
-    size: typeof size === "number" ? `${size} × ${size} px` : sizeLabels[size],
-  });
-  const resolvedHint = tip ?? null;
-  const sizeLabel = typeof size === "number" ? `${size} × ${size} px` : sizeLabels[size];
-  const uploadTileMeta = (
-    <UploadSizeMeta
-      sizeLabel={sizeLabel}
-      sizeAriaLabel={t("imageUpload.sizeTag", { size: sizeLabel })}
-    />
-  );
-  const uploadHint = (
-    <UploadHint
-      hint={resolvedHint}
-      hintLabel={t("imageUpload.hintLabel")}
-      sizeHint={resolvedSizeHint}
-      formatsHint={t("imageUpload.formatsHint", { formats: acceptedFormatsLabel })}
-      sizePixels={sizePixels}
-      multiple={multiple}
-      count={items.length}
-      maxCount={maxCount}
-    />
-  );
+  const sizeLabel = `${sizePixels} × ${sizePixels} px`;
+  const fileLimit = formatFileLimit(maxFileSizeBytes);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
+  const urlId = `${fieldId}-url`;
+  const hintsId = `${fieldId}-hints`;
+  const errorId = `${fieldId}-error`;
 
   useEffect(() => {
+    if (editingId) urlRef.current?.focus();
+  }, [editingId]);
+
+  useEffect(() => {
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };
   }, []);
 
-  useEffect(() => {
-    setItems((previous) => {
-      const next = reconcileImageItems(previous, value);
-      const unchanged =
-        next.length === previous.length &&
-        next.every(
-          (item, index) =>
-            item.id === previous[index]?.id && item.url === previous[index]?.url,
-        );
-      return unchanged ? previous : next;
-    });
-  }, [value]);
-
-  useEffect(() => {
-    if (editingId && !items.some((item) => item.id === editingId)) {
+  // 对齐受控列表后再提交预览，避免编辑框短暂指向已删除的图片。
+  if (list.source !== value) {
+    const next = reconcileImageItems(value, fieldId, list);
+    setList(next);
+    if (editingId && !next.items.some(item => item.id === editingId)) {
       setEditingId(null);
       setUrlDraft("");
+      setError(null);
     }
-  }, [editingId, items]);
+  }
 
   const emitChange = useCallback(
-    (nextItems: ImageItem[]) => {
-      onChange(nextItems.map((item) => item.url));
+    (next: ImageList) => {
+      setList(next);
+      onChange(next.items.map((item) => item.url));
     },
     [onChange],
+  );
+
+  const addImages = useCallback(
+    (current: ImageList, urls: string[]) => {
+      let nextId = current.nextId;
+      const additions = urls.map(url => ({ id: `${fieldId}-${nextId++}`, url }));
+      emitChange({ ...current, nextId, items: multiple ? [...current.items, ...additions] : additions });
+    },
+    [emitChange, fieldId, multiple],
   );
 
   const setUploadingState = useCallback(
@@ -768,11 +511,12 @@ function ImageUploadField({
           t("imageUpload.unsupportedFormat", {
             formats: formatAcceptedFormats(resolvedAcceptedFormats),
           }),
-          t("imageUpload.fileTooLarge"),
+          t("imageUpload.fileTooLarge", { limit: fileLimit }),
           resolvedAcceptedFormats,
         );
         if (validationError) {
           setError(validationError);
+          onUploadError?.(new Error(validationError));
           return;
         }
       }
@@ -786,20 +530,20 @@ function ImageUploadField({
 
         if (!mountedRef.current) return;
 
+        // 传输期间父表单可能重排或移除受控图片。
+        const { list: latest, maxCount: limit } = latestList.current;
         if (targetId) {
-          const nextItems = items.map((item) =>
+          if (!latest.items.some(item => item.id === targetId)) return;
+          const nextItems = latest.items.map((item) =>
             item.id === targetId ? { ...item, url: uploadedUrls[0] } : item,
           );
-          setItems(nextItems);
-          emitChange(nextItems);
+          emitChange({ ...latest, items: nextItems });
           setEditingId(null);
           setUrlDraft("");
         } else {
-          const nextItems = multiple
-            ? [...items, ...uploadedUrls.map((url) => createImageItem(url))]
-            : [createImageItem(uploadedUrls[0])];
-          setItems(nextItems);
-          emitChange(nextItems);
+          const remaining = multiple ? Math.max(0, limit - latest.items.length) : 1;
+          if (!remaining) return;
+          addImages(latest, uploadedUrls.slice(0, remaining));
           setAddUrlDraft("");
         }
       } catch (uploadError) {
@@ -815,8 +559,10 @@ function ImageUploadField({
       }
     },
     [
+      addImages,
       emitChange,
       folder,
+      fileLimit,
       items,
       maxCount,
       maxFileSizeBytes,
@@ -852,28 +598,24 @@ function ImageUploadField({
 
   const handleDelete = useCallback(
     (id: string) => {
-      const nextItems = items.filter((item) => item.id !== id);
-      setItems(nextItems);
-      emitChange(nextItems);
+      emitChange({ ...list, items: list.items.filter((item) => item.id !== id) });
       if (editingId === id) {
         setEditingId(null);
         setUrlDraft("");
       }
     },
-    [editingId, emitChange, items],
+    [editingId, emitChange, list],
   );
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       if (!multiple || !event.over || event.active.id === event.over.id) return;
-      const oldIndex = items.findIndex((item) => item.id === event.active.id);
-      const newIndex = items.findIndex((item) => item.id === event.over?.id);
+      const oldIndex = list.items.findIndex((item) => item.id === event.active.id);
+      const newIndex = list.items.findIndex((item) => item.id === event.over?.id);
       if (oldIndex < 0 || newIndex < 0) return;
-      const nextItems = arrayMove(items, oldIndex, newIndex);
-      setItems(nextItems);
-      emitChange(nextItems);
+      emitChange({ ...list, items: arrayMove(list.items, oldIndex, newIndex) });
     },
-    [emitChange, items, multiple],
+    [emitChange, list, multiple],
   );
 
   const commitAddUrl = useCallback(() => {
@@ -883,18 +625,14 @@ function ImageUploadField({
       setError(t("imageUpload.invalidUrl"));
       return;
     }
-    if (multiple && items.length >= maxCount) {
+    if (multiple && list.items.length >= maxCount) {
       setError(t("imageUpload.maxCount", { count: maxCount }));
       return;
     }
-    const nextItems = multiple
-      ? [...items, createImageItem(nextUrl)]
-      : [createImageItem(nextUrl)];
-    setItems(nextItems);
-    emitChange(nextItems);
+    addImages(list, [nextUrl]);
     setAddUrlDraft("");
     setError(null);
-  }, [addUrlDraft, emitChange, items, maxCount, multiple, t]);
+  }, [addImages, addUrlDraft, list, maxCount, multiple, t]);
 
   const commitEditUrl = useCallback(() => {
     if (!editingId) return;
@@ -903,133 +641,123 @@ function ImageUploadField({
       setError(t("imageUpload.invalidUrl"));
       return;
     }
-    const nextItems = items.map((item) =>
+    const nextItems = list.items.map((item) =>
       item.id === editingId ? { ...item, url: nextUrl } : item,
     );
-    setItems(nextItems);
-    emitChange(nextItems);
+    emitChange({ ...list, items: nextItems });
     setEditingId(null);
     setUrlDraft("");
     setError(null);
-  }, [editingId, emitChange, items, t, urlDraft]);
+  }, [editingId, emitChange, list, t, urlDraft]);
 
-  const handleUrlKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLInputElement>) => {
-      if (event.key !== "Enter") return;
-      event.preventDefault();
-      commitEditUrl();
-    },
-    [commitEditUrl],
-  );
-
-  const handleAddUrlKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLInputElement>) => {
-      if (event.key !== "Enter") return;
-      event.preventDefault();
-      commitAddUrl();
-    },
-    [commitAddUrl],
-  );
-
-  const handleUrlChange = useCallback((value: string) => setUrlDraft(value), []);
-  const handleAddUrlChange = useCallback(
-    (value: string) => setAddUrlDraft(value),
-    [],
-  );
-  const handleCancelEdit = useCallback(() => {
+  const cancelEdit = () => {
+    const trigger = fieldRef.current?.querySelector<HTMLButtonElement>(`[data-image-url-edit="${editingId}"]`);
+    requestAnimationFrame(() => trigger?.focus());
     setEditingId(null);
     setUrlDraft("");
     setError(null);
-  }, []);
+  };
+  const handleUrlKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape" && editingId) {
+      event.preventDefault();
+      cancelEdit();
+    } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      if (editingId) {
+        const trigger = fieldRef.current?.querySelector<HTMLButtonElement>(`[data-image-url-edit="${editingId}"]`);
+        if (isValidImageUrl(urlDraft.trim())) requestAnimationFrame(() => trigger?.focus());
+        commitEditUrl();
+      } else commitAddUrl();
+    }
+  };
+  const announcements = useMemo<Announcements>(() => {
+    const position = (id: string | number) => items.findIndex(item => item.id === id) + 1;
+    return {
+      onDragStart: ({ active }) => t("imageUpload.dragStart", { position: position(active.id) }),
+      onDragOver: ({ over }) => over ? t("imageUpload.dragOver", { position: position(over.id) }) : undefined,
+      onDragEnd: ({ active, over }) => t("imageUpload.dragEnd", { position: position(over?.id ?? active.id) }),
+      onDragCancel: () => t("imageUpload.dragCancel"),
+    };
+  }, [items, t]);
 
   const isBusy = disabled || uploading;
 
+  const showAdd = multiple ? canAdd : !hasValue;
+  const showUrlInput = allowUrlInput && (showAdd || editingId !== null);
+  const urlInvalid = error != null && error === t("imageUpload.invalidUrl");
   return (
-    <div className={cn("flex flex-col gap-3", !multiple && "w-fit", className)}>
-      <input
-        ref={inputRef}
-        className="sr-only"
-        type="file"
-        accept={resolvedAcceptedFormats.map((format) => `.${format}`).join(",")}
-        multiple={multiple}
-        onChange={handleFileChange}
-        disabled={isBusy}
-        aria-label={t("imageUpload.uploadImage")}
-      />
-      <div className="flex flex-col gap-0.5">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-        <SortableContext
-          items={items.map((item) => item.id)}
-          strategy={rectSortingStrategy}
-        >
-          <div className="flex flex-wrap items-start gap-4">
-            {items.map((item, index) => (
-              <SortableImageItem
-                key={item.id}
-                item={item}
-                index={index}
-                sizeStyle={sizeStyle}
-                sizePixels={sizePixels}
-                showPreviewBorder={showPreviewBorder}
-                disabled={disabled}
-                uploading={uploading}
-                editing={editingId === item.id}
-                allowUrlInput={allowUrlInput}
-                urlDraft={urlDraft}
-                urlPlaceholder={resolvedUrlPlaceholder}
-                preview={preview}
-                renderPreview={renderPreview}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onChooseFile={handleChooseFile}
-                onUrlChange={handleUrlChange}
-                onCommitUrl={commitEditUrl}
-                onCancelEdit={handleCancelEdit}
-                onUrlKeyDown={handleUrlKeyDown}
-                deleteConfirmTitle={t("imageUpload.deleteTitle")}
-                deleteConfirmDescription={t("imageUpload.deleteDescription")}
-                deleteConfirmLabel={t("actions.confirm")}
-                deleteCancelLabel={t("actions.cancel")}
-                showDragHandle={multiple}
-                editLabel={t("imageUpload.edit")}
-                dragLabel={t("imageUpload.dragImage")}
-                replaceLabel={t("imageUpload.replaceImage")}
-                previewAlt={previewAlt}
-              />
-            ))}
-            {!hasValue || canAdd ? (
-              <AddImageTile
-                sizeStyle={sizeStyle}
-                sizePixels={sizePixels}
-                showPreviewBorder={showPreviewBorder}
-                meta={uploadTileMeta}
-                disabled={disabled}
-                uploading={uploading}
-                allowUrlInput={allowUrlInput}
-                draft={addUrlDraft}
-                placeholder={resolvedUrlPlaceholder}
-                uploadLabel={t("imageUpload.uploadImage")}
-                emptyPreview={emptyPreview}
-                onChooseFile={handleChooseFile}
-                onDraftChange={handleAddUrlChange}
-                onCommitUrl={commitAddUrl}
-                onKeyDown={handleAddUrlKeyDown}
-              />
-            ) : null}
-          </div>
-        </SortableContext>
+    <div ref={fieldRef} className={cn("flex min-w-0 flex-col gap-2", className)}
+      data-slot="image-upload" aria-busy={uploading}>
+      <input ref={inputRef} hidden type="file" multiple={multiple} disabled={isBusy}
+        accept={resolvedAcceptedFormats.map(format => format.includes("/") ? format : format === "*" ? "image/*" : `.${format}`).join(",")}
+        onChange={handleFileChange} aria-label={t("imageUpload.uploadImage")} />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}
+          accessibility={{ screenReaderInstructions: { draggable: t("imageUpload.dragInstructions") }, announcements }}>
+          <SortableContext items={items.map(item => item.id)} strategy={rectSortingStrategy}>
+            <div className="flex max-w-full flex-wrap items-start gap-2" data-slot="image-upload-previews">
+              {items.map((item, index) => (
+                <SortableImageItem key={item.id} item={item} index={index}
+                  sizeStyle={sizeStyle} sizePixels={sizePixels} showPreviewBorder={showPreviewBorder}
+                  disabled={disabled} uploading={uploading} allowUrlInput={allowUrlInput}
+                  preview={preview} renderPreview={renderPreview} onEdit={handleEdit}
+                  onDelete={handleDelete} onChooseFile={handleChooseFile}
+                  deleteConfirmTitle={t("imageUpload.deleteTitle")} deleteConfirmDescription={t("imageUpload.deleteDescription")}
+                  deleteConfirmLabel={t("actions.confirm")} deleteCancelLabel={t("actions.cancel")}
+                  showDragHandle={multiple && items.length > 1}
+                  editLabel={t("imageUpload.edit")} dragLabel={t("imageUpload.dragImage", { position: index + 1 })}
+                  replaceLabel={t("imageUpload.replaceImage")} previewAlt={multiple ? t("imageUpload.numberedPreview", { position: index + 1 }) : previewAlt} />
+              ))}
+              {showAdd && (
+                <button type="button" data-slot="image-upload-add"
+                  className={cn("flex max-w-full flex-col items-center justify-center gap-1 rounded-lg text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 motion-reduce:transition-none",
+                    showPreviewBorder ? "border border-dashed border-input bg-muted/25 enabled:hover:border-foreground/50 enabled:hover:bg-muted enabled:hover:text-foreground" : "border-0 enabled:hover:bg-muted/40",
+                    sizeStyle.className)}
+                  style={sizeStyle.style} onClick={() => handleChooseFile()} disabled={isBusy}
+                  aria-label={t("imageUpload.uploadImage")} aria-describedby={hintsId}>
+                  {uploading ? <Spinner /> : emptyPreview ?? (
+                    <><ImagePlus className="size-5" aria-hidden="true" />
+                      {sizePixels >= 80 && <span className="max-w-full px-1 text-center text-xs font-medium leading-4">{t("imageUpload.uploadImage")}</span>}
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </SortableContext>
         </DndContext>
-        {uploadHint}
-      </div>
-      {error ? (
-        <div className="text-xs text-destructive" role="alert">
-          {error}
+        <div className="flex min-w-0 max-w-sm flex-[1_1_13rem] flex-col gap-2.5" data-slot="image-upload-details">
+          <div id={hintsId} className="min-w-0 space-y-1 text-xs leading-5 text-muted-foreground">
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <span className="text-sm font-medium leading-5 text-foreground">
+                {t("imageUpload.sizeHint", { size: sizeLabel.replaceAll(" ", "\u00a0") })}
+              </span>
+              {multiple && <span aria-live="polite">{t("imageUpload.count", { count: items.length, max: maxCount })}</span>}
+            </div>
+            <p>{t("imageUpload.fileRequirements", { formats: acceptedFormatsLabel, limit: fileLimit })}</p>
+            {tip != null && <div className="flex min-w-0 items-start gap-1.5"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><div className="min-w-0 break-words">{tip}</div></div>}
+          </div>
+          {showUrlInput && (
+            <div className="flex min-w-0 items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <label htmlFor={urlId} className="mb-1 block text-sm font-medium">{t("imageUpload.urlLabel")}</label>
+                <Input id={urlId} ref={urlRef} type="url" value={editingId ? urlDraft : addUrlDraft}
+                  placeholder={resolvedUrlPlaceholder} disabled={isBusy} aria-invalid={urlInvalid || undefined}
+                  aria-describedby={urlInvalid ? errorId : undefined}
+                  onChange={event => { (editingId ? setUrlDraft : setAddUrlDraft)(event.target.value); if (urlInvalid) setError(null); }}
+                  onBlur={event => {
+                    if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.hasAttribute("data-image-url-cancel")) return;
+                    if (editingId) commitEditUrl(); else commitAddUrl();
+                  }} onKeyDown={handleUrlKeyDown} />
+              </div>
+              {editingId && <Button type="button" data-image-url-cancel size="icon" variant="outline" className="shrink-0"
+                onMouseDown={event => event.preventDefault()} onClick={cancelEdit} disabled={isBusy} aria-label={t("actions.cancel")}>
+                <X className="size-4" aria-hidden="true" />
+              </Button>}
+            </div>
+          )}
         </div>
-      ) : null}
+      </div>
+      {error && <div id={errorId} className="text-sm text-destructive" role="alert">{error}</div>}
     </div>
   );
 }

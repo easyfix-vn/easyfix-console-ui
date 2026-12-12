@@ -1,20 +1,15 @@
-# Build a project interface with Easyfix Console UI
+# Build an Easyfix console interface
 
-Implement these interface requirements in `{project_path}`: `{requirements}`.
-Target shape: `{standalone_workbench_or_embedded_page}`; existing routing/API contracts: `{existing_contracts_or_inspect_project}`.
+Implement `{requirements}` in `{project_path}`. The target is `{standalone_workbench_or_embedded_page}`. Follow `{existing_contracts_or_inspect_project}` for routes and APIs.
 
-Use the `$easyfix-console-ui` skill when available. If it is not installed, still complete the code and validation below. My explicit requirements take precedence over the template defaults.
+Use `$easyfix-console-ui` when available. Check installed `@easyfix/console-ui` types and reuse host theme and translations.
 
-1. Inspect project instructions, the installed `@easyfix/console-ui` version and exported types, nearby pages, routing, API adapters, and style entry. Use verified APIs; do not guess props from another UI library. Locate the project's source of truth for missing contracts first.
-2. Prefer existing library buttons, fields, cards, menus, tabs, tables, and drawers. Do not recreate available controls with a new UI library or custom CSS. Preserve the project's React/TypeScript conventions without unrelated migrations.
-3. Use `EasyPageContainer` for generic pages, and `EasyTabPage`, `EasySearchTablePage`, or `EasyDetailPage` for business tabs, search tables, or details. These page components already include the container; avoid duplicate wrappers and titles.
-4. Use `EasyPageLayout` + `EasyNavigationRail` + `EasyNavigationMenu` + `EasyWorkspaceTabs`, optionally `EasyContextPanel`, only for a complete workbench. An embedded page must not duplicate the host's rail, sidebar, global header, or workspace tabs. If a genuine nested workbench is needed inside an existing `<main>`, use `contentAs="div"` to avoid nesting main landmarks.
-5. Keep workbenches compact with `density="compact"`. Express three-level menus with recursive `children`. Drive menu selection, workspace tabs, content, and the contextual aside from one active route/page key. Handle active-tab closure and no selected record without inventing selection props.
-6. Reuse semantic tokens such as `bg-background`, `text-foreground`, `bg-card`, `text-muted-foreground`, `border-border`, and `text-primary`. The current primary is `#f18a38`; do not hardcode that color in pages or invent another palette. Preserve existing radii, typography, and compact spacing.
-7. Reuse the style entry and avoid loading both published CSS and another compiled copy of the same component source. `ConfigProvider` changes theme and language on global `<html>`; one host must own it. Do not add conflicting providers to embedded pages. Use `EasyI18nProvider` for local built-in messages when needed; `prefix` does not isolate CSS.
-8. Use the existing i18n system. Easyfix runtime projects maintain `zh-CN`, `en-US`, and `vi`; other projects follow their explicitly chosen locale scope. Keep API calls in existing adapters. Easyfix sub-apps use `src/api/` and shared `request`; edit the route manifest and regenerate instead of editing generated files.
-9. Keep the integrated `EasySearchForm` in search tables rather than adding duplicate filters. Use `EasySearchForm` directly only for independent filtering. Follow actual contracts for initial loading, search, reset, pagination, loading/empty/error states, and asynchronous results.
-10. For modal editing drawers, use `EasyDrawer` with `closeOnBackdropClick={false}`, `closeOnEscape={false}`, and `closeOnSwipe={false}`. Close only through explicit cancel/close or successful save; retain input and show errors after validation/save failure.
-11. Verify primary interactions, keyboard access, light/dark themes, and actual container widths, particularly 320, 768, 1024, and 1440 pixels plus narrow embedded panes. Keep inputs usable, tables scrollable, and tabs accessible; do not equate viewport width with container width.
+- Embedded pages inherit navigation, theme and language. For standalone consoles, use `EasyPageLayout` with `EasyNavigationMenu` in `sidebar` and controlled `EasyWorkspaceTabs` in `header`. Derive menu, tabs and content from authorized routes.
+- Use `EasyTabPage` for in-page views and `EasySearchTablePage` for lists. Both require `title`. Set `showTitle` for a visible standalone heading. Use `EasyDetailPage` for full records and `EasyPageContainer` for custom content.
+- Load styles once. Reuse host spacing, semantic colors, radii and shadows. Scroll wide tables locally. Load pages and heavy examples on demand.
+- Reuse project data adapters. Easyfix runtime sub-apps use `src/api/` and the shared `request`, update `zh-CN`, `en-US` and `vi`, and run `pnpm generate` after route manifest changes.
+- For modal editing set `closeOnBackdropClick={false}`, `closeOnEscape={false}` and `closeOnSwipe={false}`. Exit only on cancel, explicit close or successful save.
 
-Complete the authorized implementation and run applicable project type checks, tests, and builds. Report changed files, key interactions, and unverified parts. This template does not additionally authorize local skill installation, commits/pushes, package publication, or deployment; existing explicit authorization remains valid.
+Check route restoration, loading, empty results, failure, access denial, narrow layouts, keyboard use and both themes. Run relevant project checks and report results and gaps.
+
+[Guide](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/console/guide) · [Examples and source](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/console/cases)

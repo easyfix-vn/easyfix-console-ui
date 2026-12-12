@@ -1,0 +1,137 @@
+/* The form container, including an embedded table panel, owns its density. */
+@layer components {
+  .easy-search-form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: .75rem 1rem;
+  }
+
+  .easy-search-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    min-width: 0;
+    gap: .375rem;
+  }
+
+  [data-slot="easy-search-field-control"] {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: var(--easy-search-height);
+  }
+
+  .easy-search-date-control {
+    container: easy-search-date / inline-size;
+  }
+
+  @container easy-search-form (min-width: 256px) and (width < 520px) {
+    .easy-search-form-table-grid {
+      row-gap: .625rem;
+    }
+    .easy-search-form-table-grid > .easy-search-field {
+      grid-template-columns: min(5.25rem, 28%) minmax(0, 1fr);
+      gap: .5rem;
+    }
+  }
+
+  @container easy-search-form (min-width: 520px) {
+    .easy-search-form-table-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .easy-search-form-table-grid > .easy-search-field {
+      grid-column: span var(--easy-search-span-two);
+    }
+  }
+
+  @container easy-search-form (min-width: 640px) {
+    .easy-search-form-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .easy-search-field {
+      grid-column: span var(--easy-search-span-two);
+    }
+  }
+
+  @container easy-search-form (min-width: 768px) {
+    .easy-search-form-grid {
+      align-items: center;
+    }
+    .easy-search-form-table-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .easy-search-form-table-grid > .easy-search-field {
+      grid-column: span var(--easy-search-span-three);
+    }
+    .easy-search-field {
+      grid-template-columns: min(5.25rem, 34%) minmax(0, 1fr);
+      gap: .5rem;
+    }
+  }
+
+  @container easy-search-form (min-width: 1024px) {
+    .easy-search-form-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .easy-search-field {
+      grid-column: span var(--easy-search-span-three);
+    }
+  }
+
+  @container easy-search-form (min-width: 960px) {
+    .easy-search-form-table-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+}
+
+/* The primitives use viewport density outside a filter. Keep these overrides
+   local to filter controls; popovers render in their own portal. */
+[data-slot="easy-search-form-root"] :where(.easy-search-field, [data-slot="easy-search-form-actions"]) {
+  --easy-search-height: 2.25rem;
+  --easy-search-font: 1rem;
+}
+
+@container easy-search-form (min-width: 640px) {
+  [data-slot="easy-search-form-root"] :where(.easy-search-field, [data-slot="easy-search-form-actions"]) {
+    --easy-search-height: 2rem;
+    --easy-search-font: .875rem;
+  }
+}
+
+.easy-search-field :where(
+  [data-slot="input-control"], [data-slot="select-trigger"], [data-slot="select-button"],
+  [data-slot="popover-trigger"], [data-slot="number-field-group"],
+  [data-slot="easy-search-field-control"] > input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]),
+  [data-slot="easy-search-field-control"] > select
+),
+[data-slot="easy-search-form-root"] [data-slot="easy-search-form-actions"] > button {
+  height: var(--easy-search-height);
+  font-size: var(--easy-search-font);
+}
+
+.easy-search-field :where([data-slot="select-trigger"], [data-slot="select-button"]) {
+  min-height: var(--easy-search-height);
+}
+
+@container easy-search-date (width < 15rem) {
+  [data-slot="time-zone-tag"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.easy-search-field :where([data-slot="input"], [data-slot="number-field-input"]) {
+  height: 100%;
+  line-height: normal;
+}
+
+[data-slot="easy-search-field-control"] > :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]), select) {
+  min-width: 0;
+  width: 100%;
+}

@@ -1,0 +1,50 @@
+@layer components {
+  :root {
+    --easy-motion-hover-duration: 150ms;
+    --easy-motion-hover-ease: ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --easy-motion-hover-duration: 0ms;
+    }
+  }
+
+  /* Cover semantic controls inside shared components, including popup portals. */
+  .easy-interactive,
+  :where([data-slot], [data-slot] *):where(
+    button, a[href], input, select, textarea, summary, [role="button"], [role="link"],
+    [role="switch"], [role="tab"], [role="radio"], [role="checkbox"], [role="option"],
+    [role^="menuitem"], [role="treeitem"], [data-slot="table-row"], [data-slot="table-cell"]
+  ) {
+    --default-transition-duration: var(--easy-motion-hover-duration);
+    --default-transition-timing-function: var(--easy-motion-hover-ease);
+    transition-property: background-color, color, border-color, text-decoration-color, opacity, box-shadow;
+    transition-duration: var(--easy-motion-hover-duration);
+    transition-timing-function: var(--easy-motion-hover-ease);
+
+    @media (prefers-reduced-motion: reduce) {
+      --default-transition-duration: 0ms;
+      transition-duration: 0ms;
+    }
+  }
+
+  /* Base UI renders a native input next to the visible control for associated labels. */
+  :where(
+    label:has(:is([data-slot="radio"], [data-slot="checkbox-group-item"])),
+    label[for]:has(+ :is([data-slot="radio"], [data-slot="checkbox-group-item"])),
+    :is([data-slot="radio"], [data-slot="checkbox-group-item"]) + input + label[for],
+    [data-slot="field"]:has(> [data-slot="field-item"] > :is([data-slot="radio"], [data-slot="checkbox-group-item"])) > label[for]
+  ) {
+    cursor: pointer;
+  }
+
+  :where(
+    label:has(:is([data-slot="radio"], [data-slot="checkbox-group-item"])[data-disabled]),
+    label[for]:has(+ :is([data-slot="radio"], [data-slot="checkbox-group-item"])[data-disabled]),
+    :is([data-slot="radio"], [data-slot="checkbox-group-item"])[data-disabled] + input + label[for],
+    [data-slot="field"]:has(> [data-slot="field-item"] > :is([data-slot="radio"], [data-slot="checkbox-group-item"])[data-disabled]) > label[for]
+  ) {
+    cursor: not-allowed;
+  }
+}

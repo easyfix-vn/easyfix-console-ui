@@ -9,20 +9,13 @@ import {
   DialogPrimitive,
   DialogTrigger,
   DialogViewport,
-  type DialogWidth,
-} from "@/components/ui/dialog";
+} from "../ui/dialog";
+import { getDialogWidthProps, type DialogWidth } from "../ui/dialog-width";
 import { cn } from "@/lib/utils";
+import { useEasyT } from "@/i18n";
 import { XIcon } from "lucide-react";
 
 export type EasyDialogSize = "sm" | "md" | "lg" | "xl" | "full";
-
-const sizeClassMap: Record<EasyDialogSize, string> = {
-  sm: "max-w-sm",
-  md: "max-w-md",
-  lg: "max-w-lg",
-  xl: "max-w-2xl",
-  full: "max-w-full",
-};
 
 export function EasyDialogRoot(
   props: DialogPrimitive.Root.Props,
@@ -37,6 +30,7 @@ export function EasyDialogPopup({
   className,
   size = "md",
   width,
+  style,
   showCloseButton = true,
   children,
   ...props
@@ -46,26 +40,26 @@ export function EasyDialogPopup({
   width?: DialogWidth;
   showCloseButton?: boolean;
 }): React.ReactElement {
-  const sizeClass = width ? undefined : (sizeClassMap[size] ?? sizeClassMap.md);
-  const widthStyle = width ? { maxWidth: width } : undefined;
+  const t = useEasyT("en-US");
+  const widthProps = getDialogWidthProps(width ?? (size === "xl" ? "2xl" : size), style);
   return (
     <DialogPortal>
       <DialogBackdrop />
       <DialogViewport>
         <DialogPrimitive.Popup
           className={cn(
-            "relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 origin-center flex-col rounded-xl border border-border bg-background text-foreground shadow-lg outline-none transition-[scale,opacity,translate] duration-200 ease-out will-change-transform data-ending-style:opacity-0 data-starting-style:opacity-0 sm:scale-[calc(1-0.04*var(--nested-dialogs))] sm:data-ending-style:scale-95 sm:data-starting-style:scale-95",
-            sizeClass,
+            "relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 origin-center flex-col rounded-2xl border border-border bg-background text-foreground shadow-(--easy-shadow-modal) outline-none transition-[scale,opacity,translate] duration-200 ease-out motion-reduce:transition-none will-change-transform data-ending-style:opacity-0 data-starting-style:opacity-0 sm:scale-[calc(1-0.04*var(--nested-dialogs))] sm:data-ending-style:scale-95 sm:data-starting-style:scale-95",
+            widthProps.className,
             className,
           )}
           data-slot="easy-dialog-popup"
-          style={widthStyle}
+          style={widthProps.style}
           {...props}
         >
           {children}
           {showCloseButton && (
             <DialogClose
-              aria-label="Close dialog"
+              aria-label={t("dialog.close")}
               className="absolute end-3 top-3 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <XIcon aria-hidden="true" className="size-4" />
@@ -115,7 +109,7 @@ export function EasyDialogFooter({
     <div
       className={cn(
         // 标准对话框底部按钮区：右对齐、统一边距，无背景色减少视觉压力
-        "flex flex-col-reverse gap-2 border-t border-border px-6 py-3 sm:flex-row sm:items-center sm:justify-end",
+        "flex shrink-0 flex-col-reverse gap-2 border-t border-border px-6 py-3 sm:flex-row sm:items-center sm:justify-end",
         className,
       )}
       data-slot="easy-dialog-footer"

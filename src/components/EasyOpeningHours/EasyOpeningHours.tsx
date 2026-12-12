@@ -7,53 +7,16 @@ import { Button } from "@/components/ui/button";
 import { TimeSelect } from "@/components/ui/time-select";
 import { useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
-
-export type OpeningHoursRange = { open: string; close: string };
-export type OpeningHoursRule = { days: number[]; ranges: OpeningHoursRange[] };
-export interface OpeningHoursValue {
-  version: 1;
-  weekly: OpeningHoursRule[];
-}
-
-export interface OpeningHoursValidationResult {
-  valid: boolean;
-  dayConflicts: number[];
-  rangeErrors: { ruleIndex: number; rangeIndex: number }[];
-}
+import {
+  formatRanges,
+  validateOpeningHours,
+  type OpeningHoursRange,
+  type OpeningHoursRule,
+  type OpeningHoursValue,
+} from "./opening-hours";
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const DEFAULT_RANGE: OpeningHoursRange = { open: "09:00", close: "18:00" };
-
-export function isValidTimeText(value: string): boolean {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-}
-
-export function isValidOpeningRange(range: OpeningHoursRange): boolean {
-  return isValidTimeText(range.open) && isValidTimeText(range.close) && range.open < range.close;
-}
-
-export function validateOpeningHours(value: OpeningHoursValue): OpeningHoursValidationResult {
-  const seen = new Map<number, number>();
-  const conflicts = new Set<number>();
-  const rangeErrors: { ruleIndex: number; rangeIndex: number }[] = [];
-
-  value.weekly.forEach((rule, ruleIndex) => {
-    rule.days.forEach((day) => {
-      if (day < 1 || day > 7) conflicts.add(day);
-      if (seen.has(day)) conflicts.add(day);
-      seen.set(day, ruleIndex);
-    });
-    rule.ranges.forEach((range, rangeIndex) => {
-      if (!isValidOpeningRange(range)) rangeErrors.push({ ruleIndex, rangeIndex });
-    });
-  });
-
-  return {
-    valid: conflicts.size === 0 && rangeErrors.length === 0,
-    dayConflicts: [...conflicts].sort((a, b) => a - b),
-    rangeErrors,
-  };
-}
 
 function useWeekdayLabels(): string[] {
   const t = useEasyT();
@@ -106,8 +69,8 @@ export function EasyOpeningHoursEditor({
                   aria-pressed={selected}
                   className={cn(
                     "h-7 rounded-md px-2 text-xs font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                    selected ? "bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background text-muted-foreground",
-                    selected && conflict && "bg-destructive text-white hover:bg-destructive/90",
+                    selected ? "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active" : "bg-background text-muted-foreground",
+                    selected && conflict && "bg-destructive text-white hover:bg-destructive-hover active:bg-destructive-active",
                   )}
                   onClick={() => {
                     const days = selected
@@ -213,8 +176,4 @@ export function EasyOpeningHoursView({ value, className, ...props }: EasyOpening
       })}
     </div>
   );
-}
-
-export function formatRanges(ranges: OpeningHoursRange[]): string {
-  return ranges.map((range) => `${range.open}-${range.close}`).join(" / ");
 }

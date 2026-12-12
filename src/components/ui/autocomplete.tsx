@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-export const Autocomplete: typeof AutocompletePrimitive.Root =
+const Autocomplete: typeof AutocompletePrimitive.Root =
   AutocompletePrimitive.Root;
 
 export function AutocompleteInput({
@@ -116,7 +116,7 @@ export function AutocompletePopup({
       >
         <span
           className={cn(
-            "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            "relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-(--easy-shadow-popup) transition-[scale,opacity]",
             className,
           )}
         >
@@ -310,7 +310,4 @@ export function AutocompleteTrigger({
   );
 }
 
-export const useAutocompleteFilter: typeof AutocompletePrimitive.useFilter =
-  AutocompletePrimitive.useFilter;
-
-export { AutocompletePrimitive };
+export { Autocomplete, AutocompletePrimitive };

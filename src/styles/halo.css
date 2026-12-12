@@ -1,0 +1,209 @@
+/* The glow is behind the content. Only the bounded light layers move. */
+.ef-halo {
+  isolation: isolate;
+  --ef-halo-warm: color-mix(in oklab, var(--primary) 78%, var(--warning));
+  --ef-halo-cool: var(--info);
+  --ef-halo-line: color-mix(in oklab, var(--border) 65%, var(--primary));
+  --ef-halo-glow: .74;
+  --ef-halo-band: min(58%, 1.5rem);
+}
+.ef-halo-surface, .ef-halo-field { position: relative; }
+.ef-halo-surface {
+  border: 1px solid var(--ef-halo-line);
+  border-radius: var(--radius-lg);
+  color: var(--card-foreground);
+  background-color: var(--card);
+}
+.ef-halo:is(.ef-halo-card, .ef-halo-surface, .ef-halo-toast) { --ef-halo-band: min(45%, 3.25rem); }
+.ef-halo.ef-halo-frosted {
+  --ef-halo-glow: .96;
+  background-image: linear-gradient(160deg, color-mix(in oklab, var(--background) 12%, transparent), transparent 48%);
+}
+@supports (backdrop-filter: blur(4px)) {
+  .ef-halo.ef-halo-frosted:is(.ef-halo-card, .ef-halo-field, .ef-halo-toast, .ef-halo-surface) {
+    background-color: color-mix(in oklab, var(--card) 93%, transparent);
+    backdrop-filter: blur(4px);
+  }
+}
+@supports (mask-composite: exclude) {
+  .ef-halo::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    padding: 1px;
+    border-radius: inherit;
+    box-shadow: none;
+    background: linear-gradient(115deg, var(--ef-halo-line), color-mix(in oklab, var(--ef-halo-warm) 72%, var(--border)) 18%, var(--border) 52%, color-mix(in oklab, var(--ef-halo-cool) 62%, var(--border)) 85%, var(--ef-halo-line));
+    mask: linear-gradient(white, white) content-box, linear-gradient(white, white);
+    mask-composite: exclude;
+  }
+}
+.ef-halo-effect {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: var(--ef-halo-glow);
+  --ef-halo-play: running;
+}
+.ef-halo-effect::before, .ef-halo-effect::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 64%;
+  height: var(--ef-halo-band);
+  background:
+    radial-gradient(ellipse 49% 68% at 50% 102%, var(--ef-halo-source), transparent 98%) bottom / 100% 3px no-repeat,
+    radial-gradient(ellipse 49% 100% at 50% 119%, color-mix(in oklab, var(--ef-halo-source) 56%, transparent), transparent 98%);
+}
+.ef-halo-effect::before { --ef-halo-source: var(--ef-halo-warm); transform: translateX(-12%); }
+.ef-halo-effect::after { --ef-halo-source: var(--ef-halo-cool); transform: translateX(73%); }
+.ef-halo-effect[data-offscreen] { --ef-halo-play: paused; }
+.ef-halo-trail { display: none; }
+.ef-halo:focus-within > .ef-halo-effect, .ef-halo:active > .ef-halo-effect { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .ef-halo:hover > .ef-halo-effect { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ef-halo-effect[data-halo-motion="auto"]::before {
+    animation: ef-halo-drift 3s ease-in-out -1.2s infinite alternate var(--ef-halo-play);
+  }
+  .ef-halo-effect[data-halo-motion="auto"]::after {
+    animation: ef-halo-drift 2.45s ease-in-out -.4s infinite alternate-reverse var(--ef-halo-play);
+  }
+  @supports (offset-path: inset(1px round 8px)) and (mask-composite: exclude) {
+    .ef-halo-trail {
+      display: block;
+      position: absolute;
+      inset: 0;
+      padding: 2px;
+      border-radius: inherit;
+      mask: linear-gradient(white, white) content-box, linear-gradient(white, white);
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity .16s ease-out;
+    }
+    .ef-halo-trail::before {
+      content: "";
+      position: absolute;
+      width: min(38%, 6rem);
+      height: .75rem;
+      offset-path: inset(1px round var(--radius-lg));
+      background: radial-gradient(ellipse, var(--ef-halo-cool), var(--ef-halo-warm) 38%, transparent 72%);
+    }
+    .ef-halo-effect[data-halo-motion="auto"] > .ef-halo-trail::before { animation: ef-halo-orbit 5.25s linear infinite paused; }
+    .ef-halo:is(:focus-within, :active) > .ef-halo-effect[data-halo-motion="auto"] > .ef-halo-trail { opacity: 1; }
+    .ef-halo:is(:focus-within, :active) > .ef-halo-effect > .ef-halo-trail::before { animation-play-state: var(--ef-halo-play); }
+    @media (hover: hover) and (pointer: fine) {
+      .ef-halo:hover > .ef-halo-effect[data-halo-motion="auto"] > .ef-halo-trail { opacity: 1; }
+      .ef-halo:hover > .ef-halo-effect > .ef-halo-trail::before { animation-play-state: var(--ef-halo-play); }
+    }
+  }
+}
+@keyframes ef-halo-drift { from { transform: translateX(-40%); } to { transform: translateX(103%); } }
+@keyframes ef-halo-orbit { to { offset-distance: 100%; } }
+
+.ef-halo-field { background-color: var(--background); }
+.ef-halo-field:has([aria-invalid]:not([aria-invalid="false"])) {
+  --ef-halo-warm: var(--destructive);
+  --ef-halo-cool: var(--destructive);
+  --ef-halo-line: color-mix(in oklab, var(--destructive) 66%, var(--input));
+}
+.ef-halo-field:has(input:disabled, textarea:disabled), .ef-halo-button:is(:disabled, [aria-disabled="true"]) { --ef-halo-glow: .24; }
+.ef-halo-field:has(input:disabled, textarea:disabled) > .ef-halo-effect,
+.ef-halo-button:is(:disabled, [aria-disabled="true"]) > .ef-halo-effect { --ef-halo-play: paused; opacity: .24; }
+.ef-halo-search > [data-slot="easy-input-prefix"] { padding-inline-start: .375rem; }
+.ef-halo-search [data-slot="input"] { padding-inline-start: .375rem; }
+.ef-halo-search-symbol, .ef-halo-search-trigger {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  border-radius: 50%;
+  color: var(--foreground);
+}
+.ef-halo-orb {
+  position: absolute;
+  inline-size: 1.55rem;
+  block-size: 1.55rem;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--ef-halo-cool) 52%, var(--border));
+  background: var(--background);
+}
+.ef-halo-orb::before {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  background: radial-gradient(ellipse at 27% 28%, var(--ef-halo-warm), transparent 54%),
+    radial-gradient(ellipse at 78% 68%, var(--ef-halo-cool), transparent 57%);
+  opacity: .76;
+}
+.ef-halo-search-symbol > svg, .ef-halo-search-trigger > svg { position: relative; }
+.ef-halo-search-trigger { cursor: pointer; }
+.ef-halo-search-trigger:disabled { cursor: default; }
+.ef-halo-search-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ef-halo-search:has(> [data-halo-motion="auto"]) .ef-halo-orb::before { animation: ef-halo-spin 5.4s linear infinite; }
+  .ef-halo-search:has(> [data-offscreen], input:disabled) .ef-halo-orb::before { animation-play-state: paused; }
+  .ef-halo-search:has(> [data-halo-motion="auto"]) .ef-halo-search-spinner { animation: ef-halo-spin .9s linear infinite; }
+  .ef-halo-button:not(:disabled, [aria-disabled="true"]):has(> [data-halo-motion="auto"]):active { scale: .98; }
+}
+@keyframes ef-halo-spin { to { transform: rotate(1turn); } }
+
+.ef-halo-button:is([data-halo-variant="default"], [data-halo-variant="outline"]) {
+  background-color: color-mix(in oklab, var(--primary) 10%, var(--background));
+  border-color: var(--ef-halo-line);
+  color: var(--foreground);
+}
+.ef-halo-button.ef-halo-frosted:is([data-halo-variant="default"], [data-halo-variant="outline"]) {
+  background-color: color-mix(in oklab, var(--background) 90%, transparent);
+  backdrop-filter: blur(4px);
+}
+.ef-halo-button:is([data-halo-variant="ghost"], [data-halo-variant="link"]):not(:focus-visible, :active, :hover) {
+  background-image: none;
+}
+.ef-halo-button:is([data-halo-variant="ghost"], [data-halo-variant="link"]):not(:focus-visible, :active, :hover)::before,
+.ef-halo-button:is([data-halo-variant="ghost"], [data-halo-variant="link"]):not(:focus-visible, :active, :hover) > .ef-halo-effect {
+  opacity: 0;
+  --ef-halo-play: paused;
+}
+.ef-halo-button[data-halo-variant="default"]:not(.ef-halo-frosted) {
+  background-color: color-mix(in oklab, var(--primary) 26%, var(--background));
+}
+.ef-halo-button[data-loading] { color: transparent; }
+.ef-halo-button:is([data-halo-variant="default"], [data-halo-variant="outline"]) [data-slot="button-loading-indicator"] { color: var(--foreground); }
+.ef-halo-button:is([data-halo-variant="destructive"], [data-halo-variant="destructive-outline"]) {
+  --ef-halo-warm: var(--destructive);
+  --ef-halo-cool: var(--destructive);
+}
+.ef-halo-toast > * { overflow-wrap: anywhere; }
+.ef-halo-toast [data-slot="toast-icon"] { flex-shrink: 0; }
+.ef-halo-toast[data-limited] > .ef-halo-effect { --ef-halo-play: paused; }
+@media (pointer: coarse) {
+  .ef-halo-search { min-height: 2.75rem; }
+  .ef-halo-search-trigger, .ef-halo-search [data-slot="easy-input-suffix"] button { inline-size: 2.75rem; block-size: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ef-halo, .ef-halo::before, .ef-halo [data-slot="button-loading-indicator"], .ef-halo-toast > * {
+    animation: none;
+    transition: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ef-halo.ef-halo-frosted:is(.ef-halo-card, .ef-halo-field, .ef-halo-toast, .ef-halo-surface),
+  .ef-halo-button.ef-halo-frosted:is([data-halo-variant="default"], [data-halo-variant="outline"]) {
+    background-color: var(--card);
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .ef-halo::before, .ef-halo-effect, .ef-halo-orb { display: none; }
+  .ef-halo:focus-visible, .ef-halo-field:focus-within { outline: 2px solid Highlight; }
+}

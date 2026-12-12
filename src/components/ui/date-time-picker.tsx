@@ -2,23 +2,23 @@
 
 import { CalendarIcon, XIcon } from "lucide-react";
 import * as React from "react";
-import { useConfig } from "@/components/ui/config-provider";
+import { useResolvedTimeZone } from "@/hooks/use-resolved-time-zone";
 import { Button } from "@/components/ui/button";
 import {
   DatePickerPanel,
   type DatePickerType,
   type DisabledDate,
-} from "@/components/ui/date-picker-panel";
+} from "./lazy-date-picker-panel";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import {
   applyTimeValue,
   findFirstAllowedTime,
   isTimeAllowed,
-  TimePickerPanel,
   type DisabledTime,
   type SelectableRange,
   type TimeConstraintOptions,
-} from "@/components/ui/time-picker-panel";
+} from "./time-picker-utils";
+import { TimePickerPanel } from "./time-picker-panel";
 import { TimezoneSelect, TimeZoneTag } from "@/components/ui/time-zone-select";
 import { useEasyI18n, useEasyT } from "@/i18n";
 import {
@@ -27,14 +27,13 @@ import {
   DEFAULT_YEAR_TEMPLATES,
   type DateFormatter,
   resolveFormatter,
-} from "@/lib/format-date";
+} from "../../lib/format-date";
 import { cn } from "@/lib/utils";
 import {
   calendarDateToZonedDate,
-  normalizeDateTimeZone,
   toZonedCalendarDate,
   type TimeZoneOption,
-} from "@/lib/date-time-zone";
+} from "../../lib/date-time-zone";
 
 export type DateTimePickerType = "datetime" | "date" | "month" | "year";
 
@@ -103,15 +102,15 @@ export function DateTimePicker({
   showTimeZone = true,
   format,
 }: DateTimePickerProps): React.ReactElement {
-  const { timeZone: configTimeZone } = useConfig();
+  const { resolvedTimeZone, updateTimeZone } = useResolvedTimeZone({
+    timeZone,
+    defaultTimeZone,
+    onTimeZoneChange,
+  });
   const [open, setOpen] = React.useState(false);
   const [pendingDate, setPendingDate] = React.useState<Date | undefined>(value);
-  const [internalTimeZone, setInternalTimeZone] = React.useState(() =>
-    normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-  );
   const { locale } = useEasyI18n();
   const t = useEasyT();
-  const resolvedTimeZone = normalizeDateTimeZone(timeZone ?? internalTimeZone);
   const isDateTime = type === "datetime" || type === "date";
   const pickerType: DatePickerType = isDateTime ? "date" : type;
   const constraints = React.useMemo<TimeConstraintOptions>(
@@ -134,24 +133,15 @@ export function DateTimePicker({
     ],
   );
 
-  React.useEffect(() => {
-    if (timeZone === undefined) {
-      setInternalTimeZone(
-        normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-      );
-    }
-  }, [configTimeZone, defaultTimeZone, timeZone]);
-
   const calendarValue = React.useMemo(
     () => toZonedCalendarDate(value, resolvedTimeZone),
     [value, resolvedTimeZone],
   );
   const activeDate = open ? pendingDate : value;
   const activeCalendarValue = React.useMemo(
-    () => toZonedCalendarDate(activeDate, resolvedTimeZone),
-    [activeDate, resolvedTimeZone],
+    () => activeDate === value ? calendarValue : toZonedCalendarDate(activeDate, resolvedTimeZone),
+    [activeDate, calendarValue, resolvedTimeZone, value],
   );
-  const calendarToday = toZonedCalendarDate(new Date(), resolvedTimeZone);
   const formatter = React.useMemo(
     () => {
       const template =
@@ -225,14 +215,12 @@ export function DateTimePicker({
 
   const handleTimeZoneChange = React.useCallback(
     (nextTimeZone: string) => {
-      const normalized = normalizeDateTimeZone(nextTimeZone);
       const currentCalendarValue = toZonedCalendarDate(
         open ? pendingDate : value,
         resolvedTimeZone,
       );
 
-      if (timeZone === undefined) setInternalTimeZone(normalized);
-      onTimeZoneChange?.(normalized);
+      const normalized = updateTimeZone(nextTimeZone);
       if (currentCalendarValue) {
         setPendingDate(
           calendarDateToZonedDate(
@@ -245,11 +233,10 @@ export function DateTimePicker({
     },
     [
       isDateTime,
-      onTimeZoneChange,
       open,
       pendingDate,
       resolvedTimeZone,
-      timeZone,
+      updateTimeZone,
       value,
     ],
   );
@@ -338,17 +325,13 @@ export function DateTimePicker({
         <DatePickerPanel
           className="mx-auto"
           key={`${pickerType}-${open ? "open" : "closed"}`}
-          defaultMonth={
-            activeCalendarValue ??
-            toZonedCalendarDate(defaultValue, resolvedTimeZone) ??
-            calendarToday
-          }
+          defaultValue={defaultValue}
           disabledDate={disabledDate}
           endYear={endYear}
           onDateSelect={handleDateSelect}
           selectedDate={activeCalendarValue}
           startYear={startYear}
-          today={calendarToday}
+          timeZone={resolvedTimeZone}
           type={pickerType}
         />
         {isDateTime && (

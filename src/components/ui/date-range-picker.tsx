@@ -3,22 +3,22 @@
 import { CalendarIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import type { DateRange } from "react-day-picker";
-import { useConfig } from "@/components/ui/config-provider";
+import { useResolvedTimeZone } from "@/hooks/use-resolved-time-zone";
 import { Button } from "@/components/ui/button";
 import {
   DatePickerPanel,
   type DisabledDate,
-} from "@/components/ui/date-picker-panel";
+} from "./lazy-date-picker-panel";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import {
   applyTimeValue,
   findFirstAllowedTime,
   isTimeAllowed,
-  TimePickerPanel,
   type DisabledTime,
   type SelectableRange,
   type TimeConstraintOptions,
-} from "@/components/ui/time-picker-panel";
+} from "./time-picker-utils";
+import { TimePickerPanel } from "./time-picker-panel";
 import { TimezoneSelect, TimeZoneTag } from "@/components/ui/time-zone-select";
 import {
   Tooltip,
@@ -32,23 +32,24 @@ import {
   DEFAULT_DATETIME_TEMPLATES,
   type DateFormatter,
   resolveFormatter,
-} from "@/lib/format-date";
+} from "../../lib/format-date";
 import { cn } from "@/lib/utils";
 import {
   calendarDateToZonedDate,
   createDefaultDateRangeShortcuts,
   dayjs,
   getTimestampRange,
-  normalizeDateTimeZone,
   toZonedCalendarDate,
   type DateRangeShortcut,
   type TimeZoneOption,
   type TimestampRangeValue,
-} from "@/lib/date-time-zone";
+} from "../../lib/date-time-zone";
 
 export type DateRangeValue = { from?: Date; to?: Date };
 
 export type DateRangePickerProps = {
+  /** 触发按钮的 id，可与字段的原生 label 关联。 */
+  id?: string;
   /** 是否显示时间选择，开启后可同时选择起止时间 */
   showTime?: boolean;
   value?: DateRangeValue;
@@ -89,6 +90,7 @@ export type DateRangePickerProps = {
 };
 
 export function DateRangePicker({
+  id,
   showTime = false,
   value,
   onChange,
@@ -118,18 +120,18 @@ export function DateRangePicker({
   separator,
   numberOfMonths = 2,
 }: DateRangePickerProps): React.ReactElement {
-  const { timeZone: configTimeZone } = useConfig();
+  const { resolvedTimeZone, updateTimeZone } = useResolvedTimeZone({
+    timeZone,
+    defaultTimeZone,
+    onTimeZoneChange,
+  });
   const isNarrowLayout = useMediaQuery("max-sm");
   const [open, setOpen] = React.useState(false);
   const [pendingRange, setPendingRange] = React.useState<
     DateRangeValue | undefined
   >(value);
-  const [internalTimeZone, setInternalTimeZone] = React.useState(() =>
-    normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-  );
   const { locale } = useEasyI18n();
   const t = useEasyT();
-  const resolvedTimeZone = normalizeDateTimeZone(timeZone ?? internalTimeZone);
   const baseTimeConstraints = React.useMemo<TimeConstraintOptions>(
     () => ({
       selectableRange,
@@ -148,14 +150,6 @@ export function DateRangePicker({
       showSeconds,
     ],
   );
-
-  React.useEffect(() => {
-    if (timeZone === undefined) {
-      setInternalTimeZone(
-        normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-      );
-    }
-  }, [configTimeZone, defaultTimeZone, timeZone]);
 
   const templates = showTime
     ? DEFAULT_DATETIME_TEMPLATES
@@ -180,20 +174,17 @@ export function DateRangePicker({
     [resolvedTimeZone, value],
   );
   const activeRange = open ? pendingRange : value;
-  const activeCalendarValue = React.useMemo<DateRangeValue | undefined>(
-    () =>
-      activeRange
-        ? {
-            from: toZonedCalendarDate(activeRange.from, resolvedTimeZone),
-            to: toZonedCalendarDate(activeRange.to, resolvedTimeZone),
-          }
-        : undefined,
-    [activeRange, resolvedTimeZone],
-  );
+  const activeCalendarValue = React.useMemo<DateRangeValue | undefined>(() => {
+    if (activeRange === value) return calendarValue;
+    if (!activeRange) return undefined;
+    return {
+      from: toZonedCalendarDate(activeRange.from, resolvedTimeZone),
+      to: toZonedCalendarDate(activeRange.to, resolvedTimeZone),
+    };
+  }, [activeRange, calendarValue, resolvedTimeZone, value]);
   const dayPickerValue: DateRange | undefined = activeCalendarValue?.from
     ? { from: activeCalendarValue.from, to: activeCalendarValue.to }
     : undefined;
-  const calendarToday = toZonedCalendarDate(new Date(), resolvedTimeZone);
 
   const defaultShortcuts = React.useMemo(
     () =>
@@ -296,9 +287,7 @@ export function DateRangePicker({
 
   const handleTimeZoneChange = React.useCallback(
     (nextTimeZone: string) => {
-      const normalized = normalizeDateTimeZone(nextTimeZone);
-      if (timeZone === undefined) setInternalTimeZone(normalized);
-      onTimeZoneChange?.(normalized);
+      const normalized = updateTimeZone(nextTimeZone);
       if (activeCalendarValue?.from || activeCalendarValue?.to) {
         setPendingRange({
           from: activeCalendarValue.from
@@ -318,40 +307,14 @@ export function DateRangePicker({
         });
       }
     },
-    [activeCalendarValue, onTimeZoneChange, showTime, timeZone],
+    [activeCalendarValue, showTime, updateTimeZone],
   );
 
-  const isShortcutDisabled = React.useCallback(
-    (shortcut: DateRangeShortcut) => {
-      const range = shortcut.getRange({
-        timeZone: resolvedTimeZone,
-        now: dayjs().tz(resolvedTimeZone),
-      });
-      const from = toZonedCalendarDate(range?.from, resolvedTimeZone);
-      const to = toZonedCalendarDate(range?.to, resolvedTimeZone);
-      return Boolean(
-        !range?.from ||
-          !range.to ||
-          (from && disabledDate?.(from)) ||
-          (to && disabledDate?.(to)),
-      );
-    },
-    [disabledDate, resolvedTimeZone],
-  );
-
-  const handleShortcutClick = React.useCallback(
-    (shortcut: DateRangeShortcut) => {
-      if (isShortcutDisabled(shortcut)) return;
-      const nextRange = shortcut.getRange({
-        timeZone: resolvedTimeZone,
-        now: dayjs().tz(resolvedTimeZone),
-      });
-      emitRange(nextRange);
-      setPendingRange(nextRange);
-      setOpen(false);
-    },
-    [emitRange, isShortcutDisabled, resolvedTimeZone],
-  );
+  function handleShortcutSelect(range: DateRangeValue) {
+    emitRange(range);
+    setPendingRange(range);
+    setOpen(false);
+  }
 
   const display = (() => {
     if (!value?.from && !value?.to) {
@@ -433,6 +396,8 @@ export function DateRangePicker({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
+        id={id}
+        aria-describedby={id ? `${id}-value` : undefined}
         disabled={disabled}
         render={
           <Button
@@ -447,7 +412,7 @@ export function DateRangePicker({
         }
       >
         <CalendarIcon className="size-4" />
-        <span className="min-w-0 flex-1 truncate">{display}</span>
+        <span id={id ? `${id}-value` : undefined} className="min-w-0 flex-1 truncate">{display}</span>
         {clearable && hasValue && !disabled && (
           <span
             aria-label={t("actions.clear")}
@@ -498,63 +463,13 @@ export function DateRangePicker({
           data-slot="date-range-picker-layout"
         >
           {resolvedShortcuts.length > 0 && (
-            <div
-              className={cn(
-                "shrink-0 p-1.5",
-                isNarrowLayout
-                  ? "flex w-full gap-1 overflow-x-auto border-b"
-                  : "w-28 border-r",
-              )}
-              data-slot="date-range-picker-shortcuts"
-            >
-              {resolvedShortcuts.map((shortcut, index) => {
-                const shortcutDisabled = isShortcutDisabled(shortcut);
-                const shortcutButton = (
-                  <button
-                    className={cn(
-                      "flex min-h-7 min-w-0 items-center rounded-md px-2 text-start text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
-                      isNarrowLayout
-                        ? "w-auto shrink-0 whitespace-nowrap"
-                        : "w-full overflow-hidden whitespace-nowrap",
-                    )}
-                    data-slot="date-range-picker-shortcut"
-                    disabled={shortcutDisabled}
-                    onClick={() => handleShortcutClick(shortcut)}
-                    type="button"
-                  >
-                    <span
-                      className={cn(
-                        "min-w-0",
-                        isNarrowLayout
-                          ? "whitespace-nowrap"
-                          : "block flex-1 truncate",
-                      )}
-                    >
-                      {shortcut.label}
-                    </span>
-                  </button>
-                );
-
-                if (isNarrowLayout) {
-                  return (
-                    <React.Fragment key={index}>
-                      {shortcutButton}
-                    </React.Fragment>
-                  );
-                }
-
-                return (
-                  <Tooltip key={index}>
-                    <TooltipTrigger render={shortcutButton} />
-                    <TooltipPopup align="center" side="right">
-                      <span className="block max-w-64 whitespace-normal break-words">
-                        {shortcut.label}
-                      </span>
-                    </TooltipPopup>
-                  </Tooltip>
-                );
-              })}
-            </div>
+            <DateRangeShortcuts
+              shortcuts={resolvedShortcuts}
+              timeZone={resolvedTimeZone}
+              isNarrowLayout={isNarrowLayout}
+              disabledDate={disabledDate}
+              onSelect={handleShortcutSelect}
+            />
           )}
           <div
             className={cn(
@@ -573,11 +488,7 @@ export function DateRangePicker({
               calendarStyle={
                 { "--cell-size": "1.875rem" } as React.CSSProperties
               }
-              defaultMonth={
-                activeCalendarValue?.from ??
-                toZonedCalendarDate(defaultValue, resolvedTimeZone) ??
-                calendarToday
-              }
+              defaultValue={defaultValue}
               disabledDate={disabledDate}
               endYear={endYear}
               mode="range"
@@ -585,7 +496,7 @@ export function DateRangePicker({
               onRangeSelect={handleRangeSelect}
               selectedRange={dayPickerValue}
               startYear={startYear}
-              today={calendarToday}
+              timeZone={resolvedTimeZone}
             />
           </div>
         </div>
@@ -644,5 +555,96 @@ export function DateRangePicker({
         </div>
       </PopoverPopup>
     </Popover>
+  );
+}
+
+function DateRangeShortcuts({
+  shortcuts,
+  timeZone,
+  isNarrowLayout,
+  disabledDate,
+  onSelect,
+}: {
+  shortcuts: DateRangeShortcut[];
+  timeZone: string;
+  isNarrowLayout: boolean;
+  disabledDate?: DisabledDate;
+  onSelect: (range: DateRangeValue) => void;
+}) {
+  function resolveShortcut(shortcut: DateRangeShortcut) {
+    const range = shortcut.getRange({ timeZone, now: dayjs().tz(timeZone) });
+    if (!range?.from || !range.to) return;
+    if (disabledDate) {
+      const from = toZonedCalendarDate(range.from, timeZone);
+      const to = toZonedCalendarDate(range.to, timeZone);
+      if ((from && disabledDate(from)) || (to && disabledDate(to))) return;
+    }
+    return range;
+  }
+
+  function handleShortcutClick(shortcut: DateRangeShortcut) {
+    // Recheck at click time in case the popup was left open across midnight.
+    const range = resolveShortcut(shortcut);
+    if (range) onSelect(range);
+  }
+
+  return (
+    <div
+      className={cn(
+        "shrink-0 p-1.5",
+        isNarrowLayout
+          ? "flex w-full gap-1 overflow-x-auto border-b"
+          : "w-28 border-r",
+      )}
+      data-slot="date-range-picker-shortcuts"
+    >
+      {shortcuts.map((shortcut, index) => {
+        const shortcutDisabled = !resolveShortcut(shortcut);
+        const shortcutButton = (
+          <button
+            className={cn(
+              "flex min-h-7 min-w-0 items-center rounded-md px-2 text-start text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
+              isNarrowLayout
+                ? "w-auto shrink-0 whitespace-nowrap"
+                : "w-full overflow-hidden whitespace-nowrap",
+            )}
+            data-slot="date-range-picker-shortcut"
+            disabled={shortcutDisabled}
+            onClick={() => handleShortcutClick(shortcut)}
+            type="button"
+          >
+            <span
+              className={cn(
+                "min-w-0",
+                isNarrowLayout
+                  ? "whitespace-nowrap"
+                  : "block flex-1 truncate",
+              )}
+            >
+              {shortcut.label}
+            </span>
+          </button>
+        );
+
+        if (isNarrowLayout) {
+          return (
+            <React.Fragment key={index}>
+              {shortcutButton}
+            </React.Fragment>
+          );
+        }
+
+        return (
+          <Tooltip key={index}>
+            <TooltipTrigger render={shortcutButton} />
+            <TooltipPopup align="center" side="right">
+              <span className="block max-w-64 whitespace-normal break-words">
+                {shortcut.label}
+              </span>
+            </TooltipPopup>
+          </Tooltip>
+        );
+      })}
+    </div>
   );
 }

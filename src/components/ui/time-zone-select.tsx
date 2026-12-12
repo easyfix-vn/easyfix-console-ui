@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useEasyT } from "@/i18n";
-import { useConfig } from "@/components/ui/config-provider";
+import { useResolvedTimeZone } from "@/hooks/use-resolved-time-zone";
 import { cn } from "@/lib/utils";
 import {
   getDateTimeZoneTag,
@@ -12,7 +12,7 @@ import {
   normalizeDateTimeZone,
   type IanaTimeZone,
   type TimeZoneOption,
-} from "@/lib/date-time-zone";
+} from "../../lib/date-time-zone";
 import {
   SearchableSelect,
   type SelectOption,
@@ -103,17 +103,11 @@ export function TimezoneSelect({
   className,
 }: TimezoneSelectProps): React.ReactElement {
   const t = useEasyT();
-  const { timeZone: configTimeZone } = useConfig();
-  const [internalTimeZone, setInternalTimeZone] = React.useState(() =>
-    normalizeDateTimeZone(defaultValue ?? configTimeZone),
-  );
-  const resolvedValue = normalizeDateTimeZone(value ?? internalTimeZone);
-
-  React.useEffect(() => {
-    if (value === undefined && defaultValue === undefined) {
-      setInternalTimeZone(configTimeZone);
-    }
-  }, [configTimeZone, defaultValue, value]);
+  const { resolvedTimeZone: resolvedValue, updateTimeZone } = useResolvedTimeZone({
+    timeZone: value,
+    defaultTimeZone: defaultValue,
+    onTimeZoneChange: onValueChange,
+  });
 
   const browserTimeZone = React.useMemo(
     () => normalizeDateTimeZone(getSystemTimeZone()),
@@ -216,12 +210,7 @@ export function TimezoneSelect({
       <SearchableSelect
         value={resolvedValue}
         onValueChange={(nextValue) => {
-          if (nextValue) {
-            if (value === undefined) {
-              setInternalTimeZone(nextValue);
-            }
-            onValueChange?.(nextValue);
-          }
+          if (nextValue) updateTimeZone(nextValue);
         }}
         options={searchableOptions}
         placeholder={t("timeZone.placeholder")}

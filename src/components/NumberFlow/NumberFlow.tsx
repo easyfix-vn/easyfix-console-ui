@@ -111,34 +111,20 @@ export function NumberFlow({
   style,
   ...props
 }: NumberFlowProps): React.ReactElement {
-  const previousValueRef = React.useRef(value);
-  const [displayValue, setDisplayValue] = React.useState(() =>
-    animated && animateOnMount ? 0 : value,
-  );
-  const [trendName, setTrendName] = React.useState<"up" | "down" | "none">(
-    "none",
-  );
+  const [ready, setReady] = React.useState(!animated || !animateOnMount);
+  const displayValue = ready || !animated || !animateOnMount ? value : 0;
+  const [previous, setPrevious] = React.useState(() => ({ value, trendName: getTrendName(0) }));
+  const { trendName } = previous;
+
+  if (!Object.is(previous.value, value)) {
+    setPrevious({ value, trendName: getTrendName(getTrendValue(trend, previous.value, value)) });
+  }
 
   React.useEffect(() => {
-    if (!animated || !animateOnMount || typeof window === "undefined") {
-      setDisplayValue(value);
-      return;
-    }
-
-    const frame = window.requestAnimationFrame(() => setDisplayValue(value));
+    if (ready) return;
+    const frame = window.requestAnimationFrame(() => setReady(true));
     return () => window.cancelAnimationFrame(frame);
-  }, [animateOnMount, animated, value]);
-
-  React.useEffect(() => {
-    const previousValue = previousValueRef.current;
-
-    if (!Object.is(previousValue, value)) {
-      setTrendName(
-        getTrendName(getTrendValue(trend, previousValue, value)),
-      );
-      previousValueRef.current = value;
-    }
-  }, [trend, value]);
+  }, [ready]);
 
   const finalFormattedValue = React.useMemo(
     () => `${prefix ?? ""}${formatNumber(value, locales, format)}${suffix ?? ""}`,

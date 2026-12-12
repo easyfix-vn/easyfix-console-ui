@@ -7,16 +7,18 @@ import { PanelLeftIcon } from "lucide-react";
 import * as React from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "./button";
+import { SidebarContext, useSidebar, type SidebarContextProps } from "./sidebar-context";
+import { SidebarIconModeContext } from "./sidebar-menu-mode";
+import { Input } from "./input";
 import {
   Menu,
   MenuPopup,
   MenuPrimitive,
   MenuTrigger,
-} from "@/components/ui/menu";
+} from "./menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
+import { Separator } from "./separator";
 import {
   Sheet,
   SheetDescription,
@@ -30,7 +32,7 @@ import {
   TooltipPopup,
   TooltipPrimitive,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "./tooltip";
 
 const SIDEBAR_COOKIE_NAME: string = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE: number = 60 * 60 * 24 * 7;
@@ -40,7 +42,7 @@ const SIDEBAR_WIDTH_ICON: string = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT: string = "b";
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
+  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-sm outline-hidden cursor-pointer ring-primary transition-[width,height,padding,color,background-color,box-shadow] duration-(--easy-motion-hover-duration) ease-(--easy-motion-hover-ease) motion-reduce:transition-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-primary/10 data-[active=true]:font-medium data-[active=true]:text-primary data-[active=true]:hover:bg-primary/15 data-[active=true]:hover:text-primary data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -55,33 +57,11 @@ const sidebarMenuButtonVariants = cva(
       variant: {
         default: "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
         outline:
-          "bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]",
+          "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
       },
     },
   },
 );
-
-export type SidebarContextProps = {
-  state: "expanded" | "collapsed";
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  openMobile: boolean;
-  setOpenMobile: (open: boolean) => void;
-  isMobile: boolean;
-  toggleSidebar: () => void;
-};
-
-export const SidebarContext: React.Context<SidebarContextProps | null> =
-  React.createContext<SidebarContextProps | null>(null);
-
-export function useSidebar(): SidebarContextProps {
-  const context = React.useContext(SidebarContext);
-  if (!context) {
-    throw new Error("useSidebar must be used within a SidebarProvider.");
-  }
-
-  return context;
-}
 
 export function SidebarProvider({
   defaultOpen = true,
@@ -178,7 +158,7 @@ export function SidebarProvider({
         }
         {...props}
       >
-        {children}
+        <SidebarIconModeContext.Provider value={!isMobile && !open}>{children}</SidebarIconModeContext.Provider>
       </div>
     </SidebarContext.Provider>
   );
@@ -275,7 +255,7 @@ export function Sidebar({
         {...props}
       >
         <div
-          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5"
+          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-2xl group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-(--easy-shadow-surface)"
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
         >
@@ -349,7 +329,7 @@ export function SidebarInset({
     <main
       className={cn(
         "relative flex w-full flex-1 flex-col bg-background",
-        "md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-2 md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm/5",
+        "md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-2 md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:shadow-(--easy-shadow-surface)",
         className,
       )}
       data-slot="sidebar-inset"
@@ -562,7 +542,7 @@ export const SidebarMenuButton = React.forwardRef<
   asChild,
   ...props
 }, ref): React.ReactElement {
-  const { isMobile, state } = useSidebar();
+  const iconOnly = React.useContext(SidebarIconModeContext);
   const childRender =
     asChild && React.isValidElement(children) ? children : render;
 
@@ -570,20 +550,20 @@ export const SidebarMenuButton = React.forwardRef<
     children: asChild ? undefined : children,
     className: cn(
       sidebarMenuButtonVariants({ size, variant }),
-      "w-full focus-visible:ring-0 focus-visible:ring-offset-0",
+      "w-full focus-visible:ring-inset",
       className,
     ),
     "data-active": isActive,
     "data-sidebar": "menu-button",
     "data-size": size,
     "data-slot": "sidebar-menu-button",
-    ref,
   };
 
   const buttonProps = mergeProps<"button">(defaultProps, props);
 
   const buttonElement = useRender({
     defaultTagName: "button",
+    ref,
     props: buttonProps,
     render: childRender,
   });
@@ -591,7 +571,7 @@ export const SidebarMenuButton = React.forwardRef<
   const tooltipProps =
     typeof tooltip === "string" ? { children: tooltip } : tooltip;
 
-  if (collapsedMenu && state === "collapsed" && !isMobile) {
+  if (collapsedMenu && iconOnly) {
     const {
       className: collapsedMenuClassName,
       ...restCollapsedMenuProps
@@ -659,7 +639,7 @@ export const SidebarMenuButton = React.forwardRef<
       />
       <TooltipPopup
         align="center"
-        hidden={state !== "collapsed" || isMobile}
+        hidden={!iconOnly}
         side="right"
         {...tooltipProps}
       />
@@ -728,14 +708,9 @@ export function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean;
 }): React.ReactElement {
-  // Random width between 50 to 90%.
-  const width = React.useMemo(() => {
-    return `${Math.floor(Math.random() * 40) + 50}%`;
-  }, []);
-
   return (
     <div
-      className={cn("flex h-8 items-center gap-2 rounded-lg px-2", className)}
+      className={cn("flex h-8 items-center gap-2 rounded-lg px-2 [--skeleton-width:72%] even:[--skeleton-width:58%] nth-[3n]:[--skeleton-width:86%]", className)}
       data-sidebar="menu-skeleton"
       data-slot="sidebar-menu-skeleton"
       {...props}
@@ -749,11 +724,6 @@ export function SidebarMenuSkeleton({
       <Skeleton
         className="h-4 max-w-(--skeleton-width) flex-1"
         data-sidebar="menu-skeleton-text"
-        style={
-          {
-            "--skeleton-width": width,
-          } as React.CSSProperties
-        }
       />
     </div>
   );
@@ -818,8 +788,8 @@ export const SidebarMenuSubButton = React.forwardRef<
   const defaultProps = {
     children: asChild ? undefined : children,
     className: cn(
-      "flex h-8 w-full min-w-0 -translate-x-px cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 text-sidebar-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-0 focus-visible:ring-offset-0 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:h-7 [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
-      "data-[active=true]:bg-sidebar-primary/10 data-[active=true]:text-sidebar-primary data-[active=true]:font-semibold data-[active=true]:[&>svg]:text-sidebar-primary",
+      "flex h-8 w-full min-w-0 -translate-x-px cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 text-sidebar-foreground outline-hidden ring-primary easy-interactive hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-inset active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:h-7 [&>span:last-child]:truncate [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+      "data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:hover:bg-primary/15 data-[active=true]:hover:text-primary data-[active=true]:font-semibold data-[active=true]:[&>svg]:text-current",
       size === "sm" && "text-xs",
       size === "md" && "text-sm",
       "group-data-[collapsible=icon]:hidden",
@@ -829,11 +799,11 @@ export const SidebarMenuSubButton = React.forwardRef<
     "data-sidebar": "menu-sub-button",
     "data-size": size,
     "data-slot": "sidebar-menu-sub-button",
-    ref,
   };
 
   const buttonElement = useRender({
     defaultTagName: "a",
+    ref,
     props: mergeProps<"a">(defaultProps, props),
     render: childRender,
   });

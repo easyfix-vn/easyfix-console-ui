@@ -77,7 +77,7 @@ describe("EasyButtonGroup", () => {
     );
     const group = screen.getByRole("group");
     expect(group.className).not.toContain("gap-2");
-    expect(group.className).toContain("-ml-px");
+    expect(group.className).toContain("-ms-px");
   });
 
   it("支持自定义 className", () => {

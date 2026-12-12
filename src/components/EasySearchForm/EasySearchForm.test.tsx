@@ -248,11 +248,81 @@ describe('EasySearchForm', () => {
     expect(onSearch).toHaveBeenCalledExactlyOnceWith({ name: 'Alice' })
   })
 
+  it('折叠后区分已应用的隐藏条件与未提交草稿，提交和重置后更新', async () => {
+    const user = userEvent.setup()
+    const onSearch = vi.fn()
+    const filters: SearchFieldDef[] = [fields[0],
+      { key: 'region', labelKey: 'Region', type: 'input' },
+      { key: 'min', labelKey: 'Minimum', type: 'custom', defaultValue: 0, render: () => null },
+      { key: 'enabled', labelKey: 'Enabled', type: 'custom', defaultValue: false, render: () => null },
+      { key: 'range', labelKey: 'Range', type: 'dateRange', defaultValue: { from: undefined, to: undefined } },
+    ]
+    renderForm(<EasySearchForm fields={filters} searchMode="manual" collapseThreshold={1} onSearch={onSearch} />)
+    const expand = screen.getByRole('button', { name: 'Expand' })
+    expect(document.getElementById(expand.getAttribute('aria-controls')!)).toContainElement(screen.getByRole('textbox', { name: 'Name' }))
+    expect(expand).toHaveAccessibleDescription('Hidden active filters: 2')
+    await user.click(expand)
+    await user.type(screen.getByRole('textbox', { name: 'Region' }), 'North')
+    await user.click(screen.getByRole('button', { name: 'Collapse' }))
+    expect(expand).toHaveAccessibleDescription('Hidden active filters: 2 · Unsubmitted hidden changes: 1')
+    expect(onSearch).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(expand).toHaveAccessibleDescription('Hidden active filters: 3')
+    expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ region: 'North', min: 0, enabled: false }))
+    await user.click(expand)
+    expect(screen.getByRole('textbox', { name: 'Region' })).toHaveValue('North')
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    await user.click(screen.getByRole('button', { name: 'Collapse' }))
+    expect(expand).toHaveAccessibleDescription('Hidden active filters: 2')
+  })
+
+  it('隐藏查询按钮时仍可键盘展开；披露按钮跨 footer 移动时保留焦点', async () => {
+    const user = userEvent.setup()
+    resizeForm(640)
+    renderForm(<EasySearchForm fields={[fields[0], { key: 'city', labelKey: 'City', type: 'input' }]}
+      showActions={false} onSearch={vi.fn()} collapseThreshold={1}
+      renderFooter={({ actions }) => <div data-testid="actions-footer">{actions}</div>} />)
+    const toggle = screen.getByRole('button', { name: 'Expand' })
+    toggle.focus()
+    await user.keyboard('{Enter}')
+    const relocated = within(screen.getByTestId('actions-footer')).getByRole('button', { name: 'Collapse' })
+    expect(relocated).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'City' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull()
+    await user.keyboard(' ')
+    expect(screen.getByRole('button', { name: 'Expand' })).toHaveFocus()
+  })
+
+  it('输入法选字的 Enter 不会提前提交', () => {
+    const onSearch = vi.fn()
+    renderForm(<EasySearchForm fields={fields} onSearch={onSearch} />)
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', isComposing: true })
+    expect(onSearch).not.toHaveBeenCalled()
+  })
+
   it('dateRange 字段以可见标签命名分组并保留可收缩的日期选择器', () => {
     const dateFields: SearchFieldDef[] = [{ key: 'range', labelKey: 'Date range', type: 'dateRange', placeholder: 'Pick dates' }]
     renderForm(<EasySearchForm fields={dateFields} onSearch={vi.fn()} />)
     const group = screen.getByRole('group', { name: 'Date range' })
-    expect(within(group).getByRole('button', { name: /Pick dates/ })).toHaveClass('min-w-0', 'max-w-full')
+    const trigger = within(group).getByRole('button', { name: 'Date range' })
+    expect(trigger).toHaveAccessibleDescription('Pick dates')
+    expect(screen.getByText('Date range', { selector: 'label' })).toHaveAttribute('for', trigger.id)
+    expect(trigger).toHaveClass('min-w-0', 'max-w-full')
+  })
+
+  it('dateRange 可关闭时区切换，默认仍展示时区', async () => {
+    const user = userEvent.setup()
+    const { container } = renderForm(<EasySearchForm fields={[
+      { key: 'created', type: 'dateRange', labelKey: 'Created' },
+      { key: 'updated', type: 'dateRange', labelKey: 'Updated', showTimeZone: false },
+    ]} onSearch={vi.fn()} />)
+    const created = screen.getByRole('button', { name: 'Created' })
+    const updated = screen.getByRole('button', { name: 'Updated' })
+    expect(created.querySelector('[data-slot="time-zone-tag"]')).toBeInTheDocument()
+    expect(updated.querySelector('[data-slot="time-zone-tag"]')).toBeNull()
+    await user.click(updated)
+    expect(container.ownerDocument.querySelector('[data-slot="date-range-picker-calendar"]')).toBeInTheDocument()
+    expect(container.ownerDocument.querySelector('[data-slot="timezone-select"]')).toBeNull()
   })
 
   it('select 自动提交选项，并与可见标签关联', async () => {

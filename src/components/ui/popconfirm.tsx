@@ -2,6 +2,7 @@
 
 import { CircleAlertIcon } from "lucide-react";
 import type * as React from "react";
+import { useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,6 +10,8 @@ import {
   PopoverPopup,
   PopoverTrigger,
   PopoverDescription,
+  PopoverPrimitive,
+  PopoverTitle,
 } from "@/components/ui/popover";
 
 export type PopconfirmProps = {
@@ -32,8 +35,8 @@ export function Popconfirm({
   description,
   onConfirm,
   onCancel,
-  confirmText = "确定",
-  cancelText = "取消",
+  confirmText,
+  cancelText,
   icon,
   open,
   onOpenChange,
@@ -42,15 +45,7 @@ export function Popconfirm({
   align = "center",
   className,
 }: PopconfirmProps): React.ReactElement {
-  const handleConfirm = () => {
-    onConfirm?.();
-    onOpenChange?.(false);
-  };
-
-  const handleCancel = () => {
-    onCancel?.();
-    onOpenChange?.(false);
-  };
+  const t = useEasyT("zh-CN");
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -58,25 +53,25 @@ export function Popconfirm({
       <PopoverPopup
         side={side}
         align={align}
-        className={cn("w-72", className)}
+        className={cn("w-72 max-w-full", className)}
         sideOffset={8}
       >
         <div className="flex gap-2.5">
-          <div className="mt-0.5 shrink-0 text-warning">
+          <div aria-hidden="true" className="mt-0.5 shrink-0 text-warning">
             {icon || <CircleAlertIcon className="size-4" />}
           </div>
-          <div className="flex-1 space-y-1">
-            <div className="font-medium text-sm">{title}</div>
+          <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+            <PopoverTitle>{title}</PopoverTitle>
             {description && (
               <PopoverDescription>{description}</PopoverDescription>
             )}
-            <div className="flex justify-end gap-2 pt-2">
-              <Button size="xs" variant="outline" onClick={handleCancel}>
-                {cancelText}
-              </Button>
-              <Button size="xs" onClick={handleConfirm}>
-                {confirmText}
-              </Button>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 [&>button]:h-auto [&>button]:min-h-7 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:break-words">
+              <PopoverPrimitive.Close render={<Button size="xs" variant="outline" />} onClick={() => onCancel?.()}>
+                {cancelText ?? t("actions.cancel")}
+              </PopoverPrimitive.Close>
+              <PopoverPrimitive.Close render={<Button size="xs" />} onClick={() => onConfirm?.()}>
+                {confirmText ?? t("actions.confirm")}
+              </PopoverPrimitive.Close>
             </div>
           </div>
         </div>

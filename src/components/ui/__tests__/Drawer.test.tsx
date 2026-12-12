@@ -1,8 +1,30 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { DrawerFooter, DrawerPanel } from "../drawer";
+import userEvent from "@testing-library/user-event";
+import { Drawer, DrawerContent, DrawerTitle, DrawerFooter, DrawerPanel } from "../drawer";
 
 describe("Drawer layout", () => {
+  it.each(["right", "left", "top", "bottom"] as const)(
+    "shares the popup/backdrop motion styles for %s",
+    position => {
+      render(<Drawer defaultOpen position={position}><DrawerContent><DrawerTitle>Details</DrawerTitle></DrawerContent></Drawer>);
+      expect(screen.getByRole("dialog")).toHaveClass("ef-drawer-popup");
+      expect(screen.getByRole("dialog")).toHaveAttribute("data-ef-drawer-position", position);
+      expect(document.querySelector('[data-slot="drawer-backdrop"]')).toHaveClass("ef-drawer-backdrop");
+    },
+  );
+
+  it("keeps an explicit modal open on Escape and allows its close control", async () => {
+    const user = userEvent.setup();
+    render(<Drawer defaultOpen closeOnEscape={false} closeOnBackdropClick={false} closeOnSwipe={false}>
+      <DrawerContent><DrawerTitle>Details</DrawerTitle></DrawerContent>
+    </Drawer>);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-open");
+    await user.click(screen.getByRole("button", { name: "actions.close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("keeps the footer fixed while the panel uses a fading scroll area", () => {
     render(
       <div data-slot="drawer-popup">

@@ -2,7 +2,7 @@
 
 import { XIcon } from "lucide-react";
 import * as React from "react";
-import { Input, type InputProps } from "@/components/ui/input";
+import { Input, type InputProps } from "../ui/input";
 import { isOverMaxLength } from "@/lib/max-length";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,10 @@ export type EasyInputProps = BaseInputAttrs & {
   tips?: React.ReactNode;
   /** 是否可清除：在有内容时显示清除按钮 */
   allowClear?: boolean;
+  clearLabel?: string;
+  controlClassName?: string;
+  /** Non-interactive decoration inside the control frame. */
+  controlDecoration?: React.ReactNode;
   /** 字数软限制：允许超出输入，超出时标记错误并阻止原生表单提交 */
   maxLength?: number;
   /** 是否显示字数（"x / max" 格式） */
@@ -50,6 +54,9 @@ export const EasyInput = React.forwardRef<HTMLInputElement, EasyInputProps>(
       suffix,
       tips,
       allowClear = false,
+      clearLabel = "Clear",
+      controlClassName,
+      controlDecoration,
       maxLength,
       showCount = false,
       onClear,
@@ -112,9 +119,10 @@ export const EasyInput = React.forwardRef<HTMLInputElement, EasyInputProps>(
         data-slot="easy-input-wrapper"
       >
         <span
-          className="relative inline-flex w-full min-w-0 items-center rounded-lg border border-input bg-background not-dark:bg-clip-padding text-base text-foreground shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-has-[input:disabled]:not-has-[input:focus-visible]:not-has-[input[aria-invalid]]:before:shadow-[0_1px_--theme(--color-black/4%)] has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-[3px] has-[input[aria-invalid]]:border-destructive/36 has-[input:disabled]:opacity-64 sm:text-sm dark:bg-input/32 dark:not-has-[input:disabled]:not-has-[input:focus-visible]:not-has-[input[aria-invalid]]:before:shadow-[0_-1px_--theme(--color-white/6%)]"
+          className={cn("relative inline-flex w-full min-w-0 items-center rounded-lg border border-input bg-background not-dark:bg-clip-padding text-base text-foreground shadow-(--easy-shadow-surface) ring-ring/24 easy-interactive has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-[3px] has-[input[aria-invalid]]:border-destructive/36 has-[input:disabled]:opacity-64 sm:text-sm dark:bg-input/32", controlClassName)}
           data-slot="easy-input"
         >
+          {controlDecoration}
           {prefix && (
             <span
               className="flex shrink-0 items-center gap-1.5 ps-3 text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0"
@@ -161,7 +169,7 @@ export const EasyInput = React.forwardRef<HTMLInputElement, EasyInputProps>(
               {showClearBtn && (
                 <button
                   type="button"
-                  aria-label="Clear"
+                  aria-label={clearLabel}
                   className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground/72 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={handleClear}
                 >

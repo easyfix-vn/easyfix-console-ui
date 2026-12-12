@@ -22,7 +22,7 @@
     "jsx": "react-jsx",
     "rootDir": "src",
     "declaration": true,
-    "declarationMap": true,
+    "declarationMap": false,
     "emitDeclarationOnly": true,
     "declarationDir": "dist"
   },

@@ -71,6 +71,25 @@ describe("TimezoneSelect", () => {
     );
   });
 
+  it("drops a local override on a provider change and respects controlled values", async () => {
+    const user = userEvent.setup();
+    const picker = (timeZone: string, value?: string) => (
+      <ConfigProvider locale="zh-CN" theme="light" timeZone={timeZone}>
+        <TimezoneSelect value={value} />
+      </ConfigProvider>
+    );
+    const { rerender } = render(picker("Asia/Shanghai"));
+    await user.click(screen.getByRole("button"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /UTC\+07.*胡志明市/ }));
+    expect(screen.getByRole("button")).toHaveTextContent("UTC+07");
+    rerender(picker("Asia/Tokyo"));
+    expect(screen.getByRole("button")).toHaveTextContent("UTC+09");
+    rerender(picker("Asia/Shanghai", "Asia/Tokyo"));
+    expect(screen.getByRole("button")).toHaveTextContent("UTC+09");
+    rerender(picker("Asia/Shanghai"));
+    expect(screen.getByRole("button")).toHaveTextContent("UTC+08");
+  });
+
   it("marks the timezone resolved from the browser environment", async () => {
     const user = userEvent.setup();
 

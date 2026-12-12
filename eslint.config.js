@@ -25,7 +25,7 @@ export default tseslint.config(
       "react-hooks/set-state-in-effect": "warn",
       "react-refresh/only-export-components": [
         "warn",
-        { allowConstantExport: true },
+        { allowConstantExport: true, extraHOCs: ["createLucideIcon"] },
       ],
     },
   },

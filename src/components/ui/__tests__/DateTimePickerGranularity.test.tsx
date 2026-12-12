@@ -32,7 +32,7 @@ describe("DateTimePicker granularity", () => {
 
     await user.click(screen.getByRole("button", { name: "选择月份" }));
     expect(screen.queryByRole("combobox", { name: "小时" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("gridcell", { name: "8月" }));
+    await user.click(await screen.findByRole("gridcell", { name: "8月" }));
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0][0].toISOString()).toBe(
@@ -87,7 +87,7 @@ describe("DateTimePicker granularity", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "选择月份" }));
-    const august = screen.getByRole("gridcell", { name: "8月" });
+    const august = await screen.findByRole("gridcell", { name: "8月" });
     expect(august).toBeDisabled();
     await user.click(august);
     expect(onChange).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe("DateTimePicker granularity", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "选择年份" }));
-    expect(screen.getByRole("gridcell", { name: "2026" })).toBeDisabled();
+    expect(await screen.findByRole("gridcell", { name: "2026" })).toBeDisabled();
     await user.click(screen.getByRole("gridcell", { name: "2025" }));
 
     expect(onChange).toHaveBeenCalledTimes(1);

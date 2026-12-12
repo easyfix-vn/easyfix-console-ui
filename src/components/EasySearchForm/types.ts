@@ -13,6 +13,6 @@ export type SearchFieldDef = {
 } & (
   | { type: 'input' }
   | { type: 'select'; options?: Array<{ label: string; value: string }> }
-  | { type: 'dateRange'; showTime?: boolean }
+  | { type: 'dateRange'; showTime?: boolean; showTimeZone?: boolean }
   | { type: 'custom'; render: (value: unknown, onChange: (value: unknown) => void) => ReactNode }
 )

@@ -3,7 +3,7 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useRender } from "@base-ui/react/use-render";
-import { cva, type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -13,7 +13,9 @@ import {
   XIcon,
 } from "lucide-react";
 import * as React from "react";
+import { useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { selectTriggerVariants } from "./select-variants";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -63,7 +65,7 @@ type SelectContextValue = {
   clearable: boolean;
   disabled: boolean;
   hasValue: boolean;
-  onClear: (event: React.MouseEvent<HTMLSpanElement>) => void;
+  onClear: (event: React.MouseEvent<HTMLButtonElement>) => void;
 };
 
 const SelectContext = React.createContext<SelectContextValue | null>(null);
@@ -86,6 +88,7 @@ export function Select<
   defaultValue,
   multiple,
   disabled = false,
+  readOnly = false,
   onValueChange,
   ...props
 }: SelectProps<Value, Multiple>): React.ReactElement {
@@ -97,59 +100,55 @@ export function Select<
   const [internalValue, setInternalValue] = React.useState<SelectValue<
     Value,
     Multiple
-  >>(valueProp ?? defaultValue ?? null);
+  >>((valueProp ?? defaultValue ?? (multiple ? [] : null)) as SelectValue<Value, Multiple>);
   const currentValue = isControlled ? valueProp : internalValue;
-
-  React.useEffect(() => {
-    if (isControlled) {
-      setInternalValue(valueProp);
-    }
-  }, [isControlled, valueProp]);
 
   const handleValueChange: NonNullable<
     SelectRootProps<Value, Multiple>["onValueChange"]
   > = React.useCallback(
     (nextValue, eventDetails) => {
-      setInternalValue(nextValue);
+      if (!isControlled) setInternalValue(nextValue);
       onValueChange?.(nextValue, eventDetails);
     },
-    [onValueChange],
+    [isControlled, onValueChange],
   );
 
   const handleClear = React.useCallback(
-    (event: React.MouseEvent<HTMLSpanElement>) => {
+    (event: React.MouseEvent<HTMLButtonElement>) => {
       event.preventDefault();
       event.stopPropagation();
 
       const nextValue = (multiple ? [] : null) as Parameters<
         NonNullable<SelectRootProps<Value, Multiple>["onValueChange"]>
       >[0];
-      setInternalValue(nextValue);
+      let canceled = false;
+      let propagationAllowed = false;
       onValueChange?.(
         nextValue,
         {
           reason: "none",
           event: event.nativeEvent,
-          cancel: () => undefined,
-          allowPropagation: () => undefined,
-          isCanceled: false,
-          isPropagationAllowed: false,
+          cancel: () => { canceled = true; },
+          allowPropagation: () => { propagationAllowed = true; },
+          get isCanceled() { return canceled; },
+          get isPropagationAllowed() { return propagationAllowed; },
           trigger: event.currentTarget,
         } as Parameters<
           NonNullable<SelectRootProps<Value, Multiple>["onValueChange"]>
         >[1],
       );
+      if (!isControlled && !canceled) setInternalValue(nextValue);
     },
-    [multiple, onValueChange],
+    [isControlled, multiple, onValueChange],
   );
 
   const hasValue = Array.isArray(currentValue)
     ? currentValue.length > 0
-    : currentValue != null;
+    : currentValue != null && currentValue !== "";
 
   return (
     <SelectContext.Provider
-      value={{ clearable, disabled, hasValue, onClear: handleClear }}
+      value={{ clearable, disabled: disabled || readOnly, hasValue, onClear: handleClear }}
     >
       <SelectPrimitive.Root
         items={resolvedItems}
@@ -157,6 +156,7 @@ export function Select<
         value={currentValue}
         onValueChange={handleValueChange}
         disabled={disabled}
+        readOnly={readOnly}
         {...props}
       >
         {children}
@@ -164,22 +164,6 @@ export function Select<
     </SelectContext.Provider>
   );
 }
-
-export const selectTriggerVariants = cva(
-  "relative inline-flex min-h-9 w-full min-w-36 select-none items-center justify-between gap-2 rounded-lg border border-input bg-background not-dark:bg-clip-padding px-[calc(--spacing(3)-1px)] text-left text-base text-foreground shadow-xs/5 outline-none ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 focus-visible:border-ring focus-visible:ring-[3px] aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:ring-destructive/16 data-disabled:pointer-events-none data-disabled:opacity-64 sm:min-h-8 sm:text-sm dark:bg-input/32 dark:aria-invalid:ring-destructive/24 dark:not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 [[data-disabled],:focus-visible,[aria-invalid],[data-pressed]]:shadow-none",
-  {
-    defaultVariants: {
-      size: "default",
-    },
-    variants: {
-      size: {
-        default: "",
-        lg: "min-h-10 sm:min-h-9",
-        sm: "min-h-8 gap-1.5 px-[calc(--spacing(2.5)-1px)] sm:min-h-7",
-      },
-    },
-  },
-);
 
 export const selectTriggerIconClassName = "-me-1 size-4.5 opacity-80 sm:size-4";
 
@@ -218,6 +202,36 @@ export function SelectButton({
   });
 }
 
+/* A sibling button keeps clearing out of the combobox activation and keyboard handlers. */
+function SelectClearControl({
+  children, clear, onClear,
+}: {
+  children: React.ReactElement;
+  clear: boolean;
+  onClear?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}): React.ReactElement {
+  const t = useEasyT("zh-CN");
+  return (
+    <span data-slot="select-control" className={clear ? "relative inline-flex w-full min-w-0 max-w-full items-center" : "contents"}>
+      {children}
+      {clear && (
+        <button type="button" aria-label={t("actions.clear")} data-slot="select-clear"
+          className="relative z-1 -ms-8 me-2 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [[data-disabled]+&]:hidden [[data-readonly]+&]:hidden [:disabled+&]:hidden"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const trigger = event.currentTarget.previousElementSibling;
+            if (!(trigger instanceof HTMLElement) || trigger.matches(":disabled, [data-disabled], [data-readonly], [aria-disabled=true]")) return;
+            trigger.focus({ preventScroll: true });
+            onClear?.(event);
+          }}>
+          <XIcon aria-hidden="true" className="size-4" />
+        </button>
+      )}
+    </span>
+  );
+}
+
 export function SelectTrigger({
   className,
   size = "default",
@@ -225,46 +239,24 @@ export function SelectTrigger({
   ...props
 }: SelectPrimitive.Trigger.Props &
   VariantProps<typeof selectTriggerVariants>): React.ReactElement {
-  const selectContext = React.useContext(SelectContext);
-  const stopTriggerInteraction = React.useCallback(
-    (event: React.SyntheticEvent<HTMLSpanElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-    },
-    [],
-  );
-
-  return (
+  const context = React.useContext(SelectContext);
+  const clear = Boolean(context?.clearable && context.hasValue && !context.disabled && !props.disabled);
+  const trigger = (
     <SelectPrimitive.Trigger
       className={cn(selectTriggerVariants({ size }), className)}
       data-slot="select-trigger"
       {...props}
     >
       {children}
-      {selectContext?.clearable &&
-      selectContext.hasValue &&
-      !selectContext.disabled ? (
-        <span
-          aria-label="清空"
-          className="-me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-          onClick={selectContext.onClear}
-          onMouseDown={stopTriggerInteraction}
-          onPointerDown={stopTriggerInteraction}
-          role="button"
-          tabIndex={-1}
-        >
-          <XIcon className="size-4" />
-        </span>
-      ) : (
-        <SelectPrimitive.Icon
-          className="inline-flex shrink-0 self-center items-center justify-center leading-none"
-          data-slot="select-icon"
-        >
-          <ChevronsUpDownIcon className={selectTriggerIconClassName} />
-        </SelectPrimitive.Icon>
-      )}
+      <SelectPrimitive.Icon
+        className={cn("inline-flex shrink-0 self-center items-center justify-center leading-none", clear && "invisible [[data-disabled]>&]:visible")}
+        data-slot="select-icon"
+      >
+        <ChevronsUpDownIcon className={selectTriggerIconClassName} />
+      </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
+  return <SelectClearControl clear={clear} onClear={context?.onClear}>{trigger}</SelectClearControl>;
 }
 
 export function SelectValue({
@@ -329,7 +321,7 @@ export function SelectPopup({
           >
             <ChevronUpIcon className="relative size-4.5 sm:size-4" />
           </SelectPrimitive.ScrollUpArrow>
-          <div className="relative h-full min-w-(--anchor-width) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-lg/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]">
+          <div className="relative h-full min-w-(--anchor-width) rounded-lg border bg-popover not-dark:bg-clip-padding shadow-(--easy-shadow-popup)">
             <SelectPrimitive.List
               className={cn(
                 "max-h-(--available-height) overflow-y-auto p-1",
@@ -369,14 +361,14 @@ export function SelectItem({
     <SelectPrimitive.Item
       value={value}
       className={cn(
-        "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default grid-cols-[1rem_1fr] items-center gap-2 whitespace-nowrap rounded-sm py-1 ps-2 pe-4 text-base outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default grid-cols-[1rem_1fr] items-center gap-2 whitespace-nowrap rounded-sm py-1 ps-2 pe-4 text-base outline-none data-disabled:pointer-events-none data-selected:bg-primary/10 not-data-selected:data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       data-slot="select-item"
       label={inferredLabel}
       {...props}
     >
-      <SelectPrimitive.ItemIndicator className="col-start-1">
+      <SelectPrimitive.ItemIndicator className="col-start-1 text-(color:--primary)">
         <svg
           aria-hidden="true"
           fill="none"
@@ -512,9 +504,9 @@ export function SearchableSelect<Value extends string = string>({
   defaultValue = null,
   onValueChange,
   options,
-  placeholder = "请选择",
-  searchPlaceholder = "搜索...",
-  emptyText = "无匹配结果",
+  placeholder,
+  searchPlaceholder,
+  emptyText,
   filter = defaultSearchableSelectFilter,
   disabled = false,
   clearable = true,
@@ -525,6 +517,7 @@ export function SearchableSelect<Value extends string = string>({
   className,
   ...props
 }: SearchableSelectProps<Value>): React.ReactElement {
+  const t = useEasyT("zh-CN");
   const isControlled = value !== undefined;
   const [internalValue, setInternalValue] = React.useState<Value | null>(
     defaultValue,
@@ -536,20 +529,22 @@ export function SearchableSelect<Value extends string = string>({
     () => options.find((option) => option.value === currentValue),
     [currentValue, options],
   );
-  const filteredOptions = React.useMemo(
-    () => options.filter((option) => filter(option, query)),
-    [filter, options, query],
-  );
   const groupedOptions = React.useMemo(() => {
+    if (!open) return [];
     const groups = new Map<string, SelectOption<Value>[]>();
 
-    filteredOptions.forEach((option) => {
+    for (const option of options) {
+      if (!filter(option, query)) continue;
       const group = option.group ?? "";
-      groups.set(group, [...(groups.get(group) ?? []), option]);
-    });
+      const entries = groups.get(group);
+      if (entries) entries.push(option);
+      else groups.set(group, [option]);
+    }
 
     return Array.from(groups.entries());
-  }, [filteredOptions]);
+  }, [open, filter, options, query]);
+
+  const showClear = Boolean(clearable && currentValue && !disabled);
 
   const commitValue = React.useCallback(
     (nextValue: Value | null, option?: SelectOption<Value>) => {
@@ -572,43 +567,29 @@ export function SearchableSelect<Value extends string = string>({
           }
         }}
       >
-        <PopoverTrigger
-          disabled={disabled}
-          render={
-            <button
-              className={cn(
-                selectTriggerVariants({ size }),
-                "min-w-0",
-                !selectedOption && "text-muted-foreground",
-              )}
-              type="button"
-            />
-          }
-        >
-          {startAddon && <span className="-ms-0.5 opacity-80">{startAddon}</span>}
-          <span className="min-w-0 flex-1 truncate">
-            {selectedOption
-              ? renderValue?.(selectedOption) ?? selectedOption.label
-              : placeholder}
-          </span>
-          {clearable && currentValue && !disabled ? (
-            <span
-              aria-label="清空"
-              className="-me-1 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                commitValue(null);
-              }}
-              role="button"
-              tabIndex={-1}
-            >
-              <XIcon className="size-4" />
+        <SelectClearControl clear={showClear} onClear={() => commitValue(null)}>
+          <PopoverTrigger
+            disabled={disabled}
+            render={
+              <button
+                className={cn(
+                  selectTriggerVariants({ size }),
+                  "min-w-0",
+                  !selectedOption && "text-muted-foreground",
+                )}
+                type="button"
+              />
+            }
+          >
+            {startAddon && <span className="-ms-0.5 opacity-80">{startAddon}</span>}
+            <span className="min-w-0 flex-1 truncate">
+              {selectedOption
+                ? renderValue?.(selectedOption) ?? selectedOption.label
+                : placeholder ?? t("select.placeholder")}
             </span>
-          ) : (
-            <ChevronsUpDownIcon className={selectTriggerIconClassName} />
-          )}
-        </PopoverTrigger>
+            <ChevronsUpDownIcon className={cn(selectTriggerIconClassName, showClear && "invisible")} />
+          </PopoverTrigger>
+        </SelectClearControl>
         <PopoverPopup
           align="start"
           className={cn("w-(--anchor-width) min-w-56 p-0", popupClassName)}
@@ -618,7 +599,8 @@ export function SearchableSelect<Value extends string = string>({
             <Input
               inputClassName="!ps-2"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder ?? t("select.searchPlaceholder")}
+              placeholder={searchPlaceholder ?? t("select.searchPlaceholder")}
               size="sm"
               value={query}
             />
@@ -629,9 +611,9 @@ export function SearchableSelect<Value extends string = string>({
             scrollFade
           >
             <div className="p-1">
-              {filteredOptions.length === 0 ? (
-                <div className="px-3 py-6 text-center text-muted-foreground text-sm">
-                  {emptyText}
+              {groupedOptions.length === 0 ? (
+                <div role="status" className="px-3 py-6 text-center text-muted-foreground text-sm">
+                  {emptyText ?? t("select.empty")}
                 </div>
               ) : (
                 groupedOptions.map(([group, groupOptions]) => (
@@ -648,10 +630,12 @@ export function SearchableSelect<Value extends string = string>({
                           key={option.value}
                           className={cn(
                             "grid min-h-8 w-full cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-sm py-1 ps-2 pe-4 text-start text-base outline-none transition-colors sm:min-h-7 sm:text-sm",
+                            selected && "bg-primary/10",
                             option.disabled
                               ? "pointer-events-none opacity-64"
-                              : "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground",
+                              : "not-data-selected:hover:bg-accent not-data-selected:focus-visible:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring",
                           )}
+                          data-selected={selected ? "" : undefined}
                           disabled={option.disabled}
                           onClick={() => {
                             commitValue(option.value, option);
@@ -661,7 +645,7 @@ export function SearchableSelect<Value extends string = string>({
                           type="button"
                         >
                           <span className="col-start-1">
-                            {selected && <CheckIcon className="size-4" />}
+                            {selected && <CheckIcon className="size-4 text-(color:--primary)" />}
                           </span>
                           <span className="col-start-2 min-w-0 truncate">
                             {option.label}
@@ -732,7 +716,7 @@ export function Cascader<Value extends string = string>({
   defaultValue = [],
   onValueChange,
   options,
-  placeholder = "请选择",
+  placeholder,
   separator = " / ",
   disabled = false,
   clearable = true,
@@ -741,6 +725,7 @@ export function Cascader<Value extends string = string>({
   className,
   ...props
 }: CascaderProps<Value>): React.ReactElement {
+  const t = useEasyT("zh-CN");
   const isControlled = value !== undefined;
   const [internalValue, setInternalValue] = React.useState<Value[]>(defaultValue);
   const [open, setOpen] = React.useState(false);
@@ -786,8 +771,9 @@ export function Cascader<Value extends string = string>({
     },
     [isControlled, onValueChange],
   );
+  const showClear = clearable && selectedOptions.length > 0 && !disabled;
   const handleClear = React.useCallback(
-    (event: React.MouseEvent<HTMLSpanElement>) => {
+    (event: React.MouseEvent<HTMLButtonElement>) => {
       event.preventDefault();
       event.stopPropagation();
       setActivePath([]);
@@ -800,47 +786,37 @@ export function Cascader<Value extends string = string>({
   return (
     <div className={cn("w-full", className)} data-slot="cascader" {...props}>
       <Popover open={open} onOpenChange={handleOpenChange}>
-        <PopoverTrigger
-          disabled={disabled}
-          render={
-            <button
-              className={cn(
-                selectTriggerVariants({ size }),
-                "min-w-0",
-                selectedOptions.length === 0 && "text-muted-foreground",
-              )}
-              type="button"
-            />
-          }
-        >
-          <span className="min-w-0 flex-1 truncate">
-            {selectedOptions.length > 0
-              ? selectedOptions.map((option, index) => (
-                  <React.Fragment key={option.value}>
-                    {index > 0 && (
-                      <span className="mx-1 text-muted-foreground">
-                        {separator}
-                      </span>
-                    )}
-                    <span>{option.label}</span>
-                  </React.Fragment>
-                ))
-              : placeholder}
-          </span>
-          {clearable && selectedOptions.length > 0 && !disabled ? (
-            <span
-              aria-label="清空"
-              className="-me-1 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={handleClear}
-              role="button"
-              tabIndex={-1}
-            >
-              <XIcon className="size-4" />
+        <SelectClearControl clear={showClear} onClear={handleClear}>
+          <PopoverTrigger
+            disabled={disabled}
+            render={
+              <button
+                className={cn(
+                  selectTriggerVariants({ size }),
+                  "min-w-0",
+                  selectedOptions.length === 0 && "text-muted-foreground",
+                )}
+                type="button"
+              />
+            }
+          >
+            <span className="min-w-0 flex-1 truncate">
+              {selectedOptions.length > 0
+                ? selectedOptions.map((option, index) => (
+                    <React.Fragment key={option.value}>
+                      {index > 0 && (
+                        <span className="mx-1 text-muted-foreground">
+                          {separator}
+                        </span>
+                      )}
+                      <span>{option.label}</span>
+                    </React.Fragment>
+                  ))
+                : placeholder ?? t("select.placeholder")}
             </span>
-          ) : (
-            <ChevronsUpDownIcon className={selectTriggerIconClassName} />
-          )}
-        </PopoverTrigger>
+            <ChevronsUpDownIcon className={cn(selectTriggerIconClassName, showClear && "invisible")} />
+          </PopoverTrigger>
+        </SelectClearControl>
         <PopoverPopup
           align="start"
           className="w-max max-w-[calc(100vw-2rem)] overflow-visible p-0"
@@ -866,7 +842,7 @@ export function Cascader<Value extends string = string>({
                   <div className="p-1">
                     {column.length === 0 ? (
                       <div className="px-3 py-6 text-center text-muted-foreground text-sm">
-                        暂无选项
+                        {t("select.noOptions")}
                       </div>
                     ) : (
                       column.map((option) => {
@@ -883,11 +859,12 @@ export function Cascader<Value extends string = string>({
                             key={option.value}
                             className={cn(
                               "group flex min-h-8 w-full cursor-default items-center gap-1.5 rounded-md px-2 py-1 text-start text-base outline-none transition-colors sm:min-h-7 sm:text-sm",
-                              selected && "bg-accent text-accent-foreground",
+                              selected && "bg-primary/10",
                               option.disabled
                                 ? "pointer-events-none opacity-64"
-                                : "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground",
+                                : "not-data-selected:hover:bg-accent not-data-selected:focus-visible:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring",
                             )}
+                            data-selected={selected ? "" : undefined}
                             disabled={option.disabled}
                             onFocus={() => {
                               setActivePath(nextPath);
@@ -912,7 +889,7 @@ export function Cascader<Value extends string = string>({
                             {hasChildren ? (
                               <ChevronRightIcon className="size-4 opacity-70 transition-transform group-hover:translate-x-0.5" />
                             ) : selected ? (
-                              <CheckIcon className="size-4" />
+                              <CheckIcon className="size-4 text-(color:--primary)" />
                             ) : null}
                           </button>
                         );

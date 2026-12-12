@@ -4,6 +4,7 @@ import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer";
 import { XIcon } from "lucide-react";
 import * as React from "react";
 import { canStartDrawerSwipe } from "@/lib/drawer-swipe";
+import { useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
@@ -69,11 +70,15 @@ export function EasyDrawerRoot({
   );
 }
 
-export const EasyDrawerTrigger = DrawerPrimitive.Trigger;
-export const EasyDrawerClose = DrawerPrimitive.Close;
-export const EasyDrawerPortal = DrawerPrimitive.Portal;
-export const EasyDrawerTitle = DrawerPrimitive.Title;
-export const EasyDrawerDescription = DrawerPrimitive.Description;
+const EasyDrawerTrigger = DrawerPrimitive.Trigger;
+const EasyDrawerClose = DrawerPrimitive.Close;
+const EasyDrawerPortal = DrawerPrimitive.Portal;
+const EasyDrawerTitle = DrawerPrimitive.Title;
+export const EasyDrawerDescription = React.forwardRef<HTMLParagraphElement, DrawerPrimitive.Description.Props>(
+  function EasyDrawerDescription({ className, ...props }, ref) {
+    return <DrawerPrimitive.Description ref={ref} className={cn("sr-only", className)} data-slot="easy-drawer-description" {...props} />;
+  },
+);
 
 export function EasyDrawerBackdrop({
   className,
@@ -82,7 +87,7 @@ export function EasyDrawerBackdrop({
   return (
     <DrawerPrimitive.Backdrop
       className={cn(
-        "fixed inset-0 z-50 h-dvh w-screen bg-black/40 backdrop-blur-[2px] transition-opacity duration-450 ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-swiping:duration-0",
+        "ef-drawer-backdrop fixed inset-0 z-50 h-dvh w-screen bg-black/40 backdrop-blur-[2px]",
         className,
       )}
       data-slot="easy-drawer-backdrop"
@@ -103,7 +108,7 @@ export function EasyDrawerViewport({
       className={cn(
         "fixed inset-0 z-50 h-dvh w-screen",
         (position === "right" || position === "left") &&
-          "flex items-stretch p-3 sm:p-4",
+          "flex items-stretch p-3 [--ef-drawer-edge:--spacing(3)] sm:p-4 sm:[--ef-drawer-edge:--spacing(4)]",
         position === "right" && "justify-end",
         position === "left" && "justify-start",
         position === "bottom" && "flex flex-col justify-end",
@@ -131,28 +136,30 @@ export function EasyDrawerPopup({
   showCloseButton?: boolean;
 }): React.ReactElement {
   const widthClass = widthClassMap[width] ?? widthClassMap.md;
+  const t = useEasyT("en-US");
   return (
     <EasyDrawerPortal>
       <EasyDrawerBackdrop />
       <EasyDrawerViewport position={position}>
         <DrawerPrimitive.Popup
           className={cn(
-            "relative flex max-h-full min-h-0 flex-col overflow-hidden bg-background text-foreground shadow-xl outline-none transition-[transform,opacity] duration-450 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[transform,opacity] data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)]",
+            "ef-drawer-popup relative flex max-h-full min-h-0 flex-col overflow-hidden bg-background text-foreground shadow-(--easy-shadow-modal) outline-none",
             (position === "right" || position === "left") &&
               cn(
                 "h-full w-full rounded-2xl",
                 widthClass,
               ),
             position === "right" &&
-              "transform-[translateX(var(--drawer-swipe-movement-x))] border-s border-border data-ending-style:transform-[translateX(100%)] data-starting-style:transform-[translateX(100%)]",
+              "border-s border-border",
             position === "left" &&
-              "transform-[translateX(var(--drawer-swipe-movement-x))] border-e border-border data-ending-style:transform-[translateX(-100%)] data-starting-style:transform-[translateX(-100%)]",
+              "border-e border-border",
             position === "bottom" &&
-              "transform-[translateY(var(--drawer-swipe-movement-y))] max-h-[85dvh] w-full rounded-t-xl border-t border-border data-ending-style:transform-[translateY(100%)] data-starting-style:transform-[translateY(100%)]",
+              "max-h-[85dvh] w-full rounded-t-2xl border-t border-border",
             position === "top" &&
-              "transform-[translateY(var(--drawer-swipe-movement-y))] max-h-[85dvh] w-full rounded-b-xl border-b border-border data-ending-style:transform-[translateY(-100%)] data-starting-style:transform-[translateY(-100%)]",
+              "max-h-[85dvh] w-full rounded-b-2xl border-b border-border",
             className,
           )}
+          data-ef-drawer-position={position}
           data-slot="easy-drawer-popup"
           {...props}
           onPointerDown={(event) => {
@@ -166,7 +173,7 @@ export function EasyDrawerPopup({
         >
           {showCloseButton && (
             <EasyDrawerClose
-              aria-label="Close drawer"
+              aria-label={t("drawer.close")}
               className="absolute end-3 top-3 z-10 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <XIcon aria-hidden="true" className="size-4" />
@@ -186,7 +193,7 @@ export function EasyDrawerHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1.5 border-b border-border px-6 py-4 pe-12",
+        "flex flex-col gap-1.5 border-b border-border px-(--easy-drawer-gutter) py-4 pe-12",
         className,
       )}
       data-slot="easy-drawer-header"
@@ -208,7 +215,7 @@ export function EasyDrawerBody({
     <ScrollArea className="min-h-0 flex-1 touch-auto" data-base-ui-swipe-ignore="" scrollFade={scrollFade}>
       <div
         className={cn(
-          "px-6 pt-5 pb-8 text-sm",
+          "easy-drawer-body text-sm",
           className,
         )}
         data-slot="easy-drawer-body"
@@ -228,7 +235,7 @@ export function EasyDrawerFooter({
   return (
     <div
       className={cn(
-        "sticky inset-x-0 bottom-0 z-10 flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-background px-6 py-3 sm:flex-row sm:items-center sm:justify-end",
+        "sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-transparent px-(--easy-drawer-gutter) pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+--spacing(3))]",
         className,
       )}
       data-slot="easy-drawer-footer"
@@ -285,20 +292,14 @@ export function EasyDrawer({
         showCloseButton={showCloseButton}
         width={width}
       >
-        {(title || description) && (
+        {title && (
           <EasyDrawerHeader>
-            {title && (
-              <EasyDrawerTitle className="text-lg font-semibold leading-6 tracking-tight text-foreground">
-                {title}
-              </EasyDrawerTitle>
-            )}
-            {description && (
-              <EasyDrawerDescription className="text-sm text-muted-foreground">
-                {description}
-              </EasyDrawerDescription>
-            )}
+            <EasyDrawerTitle className="text-lg font-semibold leading-6 tracking-tight text-foreground">
+              {title}
+            </EasyDrawerTitle>
           </EasyDrawerHeader>
         )}
+        {description && <EasyDrawerDescription>{description}</EasyDrawerDescription>}
         <EasyDrawerBody scrollFade={scrollFade}>{children}</EasyDrawerBody>
         {footer && <EasyDrawerFooter>{footer}</EasyDrawerFooter>}
       </EasyDrawerPopup>
@@ -306,4 +307,10 @@ export function EasyDrawer({
   );
 }
 
-export { DrawerPrimitive as EasyDrawerPrimitive };
+export {
+  EasyDrawerTrigger,
+  EasyDrawerClose,
+  EasyDrawerPortal,
+  EasyDrawerTitle,
+  DrawerPrimitive as EasyDrawerPrimitive,
+};

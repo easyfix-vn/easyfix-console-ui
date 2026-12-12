@@ -1,32 +1,46 @@
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "@/lib/utils";
+import { useEasyT } from "../../i18n";
+import { ScrollArea, type ScrollAreaProps } from "./scroll-area";
 
 export type TableVariant = "default" | "card";
 
-export function Table({
-  className,
-  variant = "default",
-  ...props
-}: React.ComponentProps<"table"> & {
+export const Table = React.forwardRef<HTMLTableElement, React.ComponentPropsWithoutRef<"table"> & {
   variant?: TableVariant;
-}): React.ReactElement {
+  scrollable?: boolean;
+  viewportRef?: ScrollAreaProps["viewportRef"];
+}>(function Table({ className, variant = "default", scrollable = true, viewportRef, ...props }, ref) {
+  const t = useEasyT();
+  const table = (
+    <table
+      ref={ref}
+      className={cn("w-full caption-bottom in-data-[variant=card]:border-separate in-data-[variant=card]:border-spacing-0 text-sm", className)}
+      data-slot="table"
+      {...props}
+    />
+  );
+
+  if (!scrollable) {
+    return <div data-slot="table-container" data-variant={variant} className="relative w-full">{table}</div>;
+  }
+
   return (
-    <div
-      className="relative w-full overflow-x-auto"
+    <ScrollArea
       data-slot="table-container"
       data-variant={variant}
+      className="relative w-full"
+      orientation="horizontal"
+      viewportRef={viewportRef}
+      viewportProps={{
+        role: "region",
+        "aria-label": props["aria-label"] ?? t("searchTable.views.table"),
+        "aria-labelledby": props["aria-labelledby"],
+      }}
     >
-      <table
-        className={cn(
-          "w-full caption-bottom in-data-[variant=card]:border-separate in-data-[variant=card]:border-spacing-0 text-sm",
-          className,
-        )}
-        data-slot="table"
-        {...props}
-      />
-    </div>
+      {table}
+    </ScrollArea>
   );
-}
+});
 
 export function TableHeader({
   className,
@@ -48,7 +62,7 @@ export function TableBody({
   return (
     <tbody
       className={cn(
-        "relative in-data-[variant=card]:rounded-xl in-data-[variant=card]:shadow-xs/5 before:pointer-events-none before:absolute before:inset-px not-in-data-[variant=card]:before:hidden before:rounded-[calc(var(--radius-xl)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/8%)] [&_tr:last-child]:border-0 in-data-[variant=card]:*:[tr]:border-0 in-data-[variant=card]:*:[tr]:*:[td]:border-b in-data-[variant=card]:*:[tr]:*:[td]:bg-card in-data-[variant=card]:*:[tr]:first:*:[td]:first:rounded-ss-xl in-data-[variant=card]:*:[tr]:*:[td]:first:border-s in-data-[variant=card]:*:[tr]:first:*:[td]:border-t in-data-[variant=card]:*:[tr]:last:*:[td]:last:rounded-ee-xl in-data-[variant=card]:*:[tr]:*:[td]:last:border-e in-data-[variant=card]:*:[tr]:first:*:[td]:last:rounded-se-xl in-data-[variant=card]:*:[tr]:last:*:[td]:first:rounded-es-xl in-data-[variant=card]:*:[tr]:hover:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-black)_2%)] in-data-[variant=card]:*:[tr]:data-[state=selected]:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-black)_4%)] dark:in-data-[variant=card]:*:[tr]:data-[state=selected]:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-white)_4%)] dark:in-data-[variant=card]:*:[tr]:hover:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-white)_2%)]",
+        "relative in-data-[variant=card]:rounded-2xl in-data-[variant=card]:shadow-(--easy-shadow-surface) [&_tr:last-child]:border-0 in-data-[variant=card]:*:[tr]:border-0 in-data-[variant=card]:*:[tr]:*:[td]:border-b in-data-[variant=card]:*:[tr]:*:[td]:bg-card in-data-[variant=card]:*:[tr]:first:*:[td]:first:rounded-ss-2xl in-data-[variant=card]:*:[tr]:*:[td]:first:border-s in-data-[variant=card]:*:[tr]:first:*:[td]:border-t in-data-[variant=card]:*:[tr]:last:*:[td]:last:rounded-ee-2xl in-data-[variant=card]:*:[tr]:*:[td]:last:border-e in-data-[variant=card]:*:[tr]:first:*:[td]:last:rounded-se-2xl in-data-[variant=card]:*:[tr]:last:*:[td]:first:rounded-es-2xl in-data-[variant=card]:*:[tr]:not-data-[state=selected]:hover:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-black)_2%)] in-data-[variant=card]:*:[tr]:data-[state=selected]:*:[td]:bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] dark:in-data-[variant=card]:*:[tr]:not-data-[state=selected]:hover:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-white)_2%)]",
         className,
       )}
       data-slot="table-body"
@@ -80,7 +94,7 @@ export function TableRow({
   return (
     <tr
       className={cn(
-        "relative border-b not-in-data-[variant=card]:hover:bg-[color-mix(in_srgb,var(--background),var(--color-black)_2%)] not-in-data-[variant=card]:data-[state=selected]:bg-[color-mix(in_srgb,var(--background),var(--color-black)_4%)] dark:not-in-data-[variant=card]:data-[state=selected]:bg-[color-mix(in_srgb,var(--background),var(--color-white)_4%)] dark:not-in-data-[variant=card]:hover:bg-[color-mix(in_srgb,var(--background),var(--color-white)_2%)]",
+        "relative border-b not-in-data-[variant=card]:not-data-[state=selected]:hover:bg-accent/60 not-in-data-[variant=card]:data-[state=selected]:bg-primary/10",
         className,
       )}
       data-slot="table-row"

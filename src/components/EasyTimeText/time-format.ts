@@ -56,9 +56,43 @@ function isValidDate(date: Date): boolean {
   return Number.isFinite(date.getTime());
 }
 
+// Share formatter instances across cells without retaining every user-supplied locale.
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+const MAX_FORMATTERS = 32;
+
+function getFormatter(locale: string, timeZone: string, hour12: boolean) {
+  const key = JSON.stringify([locale, timeZone, hour12]);
+  const cached = formatterCache.get(key);
+  if (cached) return cached;
+
+  const formatter = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    ...(hour12 ? { hour12: true } : { hourCycle: "h23" }),
+  });
+  if (formatterCache.size >= MAX_FORMATTERS) {
+    const oldest = formatterCache.keys().next().value;
+    if (oldest !== undefined) formatterCache.delete(oldest);
+  }
+  formatterCache.set(key, formatter);
+  return formatter;
+}
+
+// A synchronous table render shares one lookup. Re-read on the next turn so an
+// operating-system time zone change does not leave a stale default.
+let environmentTimeZone: string | undefined;
+
 function getEnvironmentTimeZone(): string {
+  if (environmentTimeZone !== undefined) return environmentTimeZone;
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    environmentTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    queueMicrotask(() => { environmentTimeZone = undefined; });
+    return environmentTimeZone;
   } catch {
     return "UTC";
   }
@@ -66,7 +100,7 @@ function getEnvironmentTimeZone(): string {
 
 export function isValidTimeZone(timeZone: string): boolean {
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone });
+    getFormatter("en-US", timeZone, false);
     return true;
   } catch {
     return false;
@@ -105,19 +139,11 @@ export function getTimeZoneLabel(
 function getTimeZoneOffsetMinutes(
   timeZone: string,
   date: Date,
-  locale: string,
 ): number | undefined {
   try {
-    const parts = new Intl.DateTimeFormat(locale, {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    }).formatToParts(date);
+    // Offset arithmetic needs Gregorian dates and Latin digits regardless of
+    // the locale used for the visible date (e.g. th-TH or ar-EG).
+    const parts = getFormatter("en-US", timeZone, false).formatToParts(date);
     const getPart = (type: Intl.DateTimeFormatPartTypes) =>
       parts.find((part) => part.type === type)?.value ?? "0";
     const year = Number(getPart("year"));
@@ -128,7 +154,9 @@ function getTimeZoneOffsetMinutes(
     const second = Number(getPart("second"));
     const zonedTimestamp = Date.UTC(year, month - 1, day, hour, minute, second);
 
-    return Math.round((zonedTimestamp - date.getTime()) / 60_000);
+    return Number.isFinite(zonedTimestamp)
+      ? Math.round((zonedTimestamp - date.getTime()) / 60_000)
+      : undefined;
   } catch {
     return undefined;
   }
@@ -153,7 +181,9 @@ export function getTimeZoneOffsetLabel(
   locale = "en-US",
   date = new Date(),
 ): string {
-  const offsetMinutes = getTimeZoneOffsetMinutes(resolvedTimeZone, date, locale);
+  // Retained for callers of the positional API. UTC labels always use Latin digits.
+  void locale;
+  const offsetMinutes = getTimeZoneOffsetMinutes(resolvedTimeZone, date);
   return offsetMinutes === undefined
     ? resolvedTimeZone
     : formatOffsetMinutes(offsetMinutes);
@@ -207,133 +237,54 @@ function normalizeTimeValues(value: EasyTimeTextValue | undefined): Date[] {
     .sort((left, right) => left.getTime() - right.getTime());
 }
 
-function getDateTimeParts({
-  date,
-  timeZone,
-  locale,
-  hour12,
-}: {
-  date: Date;
-  timeZone: string;
-  locale: string;
-  hour12: boolean;
-}): { date: string; time: string } {
-  const formatter = new Intl.DateTimeFormat(locale, {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12,
-  });
+function formatLocalTime(
+  date: Date,
+  formatter: Intl.DateTimeFormat,
+  format: EasyTimeTextFormat,
+): { dateKey: string; text: string } {
   const parts = formatter.formatToParts(date);
   const getPart = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
   const year = getPart("year");
   const month = getPart("month");
   const day = getPart("day");
-  const hour = getPart("hour") === "24" ? "00" : getPart("hour");
+  const dateKey = `${year}-${month}-${day}`;
+  if (format === "date") return { dateKey, text: dateKey };
+
+  const hour = getPart("hour");
   const minute = getPart("minute");
-  const dayPeriod = hour12 ? getPart("dayPeriod") : "";
+  const dayPeriod = getPart("dayPeriod");
+  if (format === "datetime" || format === "time") {
+    return { dateKey, text: `${hour}:${minute}${dayPeriod ? ` ${dayPeriod}` : ""}` };
+  }
 
-  return {
-    date: `${year}-${month}-${day}`,
-    time: `${hour}:${minute}${dayPeriod ? ` ${dayPeriod}` : ""}`,
-  };
-}
-
-function formatZonedTemplate(
-  date: Date,
-  timeZone: string,
-  locale: string,
-  hour12: boolean,
-  template: string,
-): string {
-  const formatter = new Intl.DateTimeFormat(locale, {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12,
-  });
-  const parts = formatter.formatToParts(date);
-  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  const hour = getPart("hour") === "24" ? "00" : getPart("hour");
+  const second = getPart("second");
+  const zero = /^[0-9]/.test(month)
+    ? "0"
+    : new Intl.NumberFormat(formatter.resolvedOptions().locale).format(0);
+  const unpad = (value: string) =>
+    value.startsWith(zero) && value.length > zero.length ? value.slice(zero.length) : value;
   const values: Record<string, string> = {
-    YYYY: getPart("year"),
-    YY: getPart("year").slice(-2),
-    MM: getPart("month"),
-    M: String(Number(getPart("month"))),
-    DD: getPart("day"),
-    D: String(Number(getPart("day"))),
+    YYYY: year,
+    YY: year.slice(-2),
+    MM: month,
+    M: unpad(month),
+    DD: day,
+    D: unpad(day),
     HH: hour,
-    H: String(Number(hour)),
-    mm: getPart("minute"),
-    m: String(Number(getPart("minute"))),
-    ss: getPart("second"),
-    s: String(Number(getPart("second"))),
-    A: getPart("dayPeriod"),
+    H: unpad(hour),
+    mm: minute,
+    m: unpad(minute),
+    ss: second,
+    s: unpad(second),
+    A: dayPeriod,
   };
 
-  return template.replace(
+  const text = format.replace(
     /YYYY|YY|MM|M|DD|D|HH|H|mm|m|ss|s|A/g,
     (token) => values[token] ?? token,
   );
-}
-
-function appendTimeZone(
-  value: string,
-  showTimeZone: boolean,
-  timeZoneLabel: string,
-): string {
-  return showTimeZone && timeZoneLabel ? `${value} ${timeZoneLabel}` : value;
-}
-
-function formatSingleTimeValue({
-  date,
-  timeZone,
-  locale,
-  format,
-  hour12,
-  showTimeZone,
-  timeZoneLabel,
-}: {
-  date: Date;
-  timeZone: string;
-  locale: string;
-  format: EasyTimeTextFormat;
-  hour12: boolean;
-  showTimeZone: boolean;
-  timeZoneLabel: string;
-}): string {
-  const parts = getDateTimeParts({ date, timeZone, locale, hour12 });
-
-  if (format === "date") {
-    return parts.date;
-  }
-
-  if (format === "time") {
-    return appendTimeZone(parts.time, showTimeZone, timeZoneLabel);
-  }
-
-  if (format !== "datetime") {
-    return appendTimeZone(
-      formatZonedTemplate(date, timeZone, locale, hour12, format),
-      showTimeZone,
-      timeZoneLabel,
-    );
-  }
-
-  return appendTimeZone(
-    `${parts.date} ${parts.time}`,
-    showTimeZone,
-    timeZoneLabel,
-  );
+  return { dateKey, text };
 }
 
 export function formatTimeText(
@@ -356,87 +307,31 @@ export function formatTimeText(
   }
 
   const resolvedTimeZone = resolveTimeZone(timeZone);
-  const timeZoneLabel = getTimeZoneLabel(
-    timeZone,
-    resolvedTimeZone,
-    locale,
-    dates[0],
-  );
-
-  if (dates.length === 1) {
-    return formatSingleTimeValue({
-      date: dates[0],
-      timeZone: resolvedTimeZone,
-      locale,
-      format,
-      hour12,
-      showTimeZone,
-      timeZoneLabel,
-    });
+  const formatter = getFormatter(locale, resolvedTimeZone, hour12);
+  const groups = new Map<string, { date: Date; text: string }[]>();
+  for (const date of dates) {
+    const { dateKey, text } = formatLocalTime(date, formatter, format);
+    const group = groups.get(dateKey);
+    if (group) group.push({ date, text });
+    else groups.set(dateKey, [{ date, text }]);
   }
 
-  const dateGroups = new Map<string, Date[]>();
+  return Array.from(groups, ([dateKey, group]) => {
+    if (format === "date") return dateKey;
 
-  dates.forEach((date) => {
-    const dateKey = getDateTimeParts({
-      date,
-      timeZone: resolvedTimeZone,
-      locale,
-      hour12,
-    }).date;
-    const group = dateGroups.get(dateKey) ?? [];
-
-    group.push(date);
-    dateGroups.set(dateKey, group);
-  });
-
-  return Array.from(dateGroups.entries())
-    .map(([dateKey, group]) => {
-      if (format === "date") {
-        return dateKey;
-      }
-
-      if (format !== "datetime" && format !== "time") {
-        const rangeText = group
-          .map((date) =>
-            formatZonedTemplate(date, resolvedTimeZone, locale, hour12, format),
-          )
-          .join(rangeSeparator);
-        return appendTimeZone(rangeText, showTimeZone, timeZoneLabel);
-      }
-
-      if (group.length === 1) {
-        return formatSingleTimeValue({
-          date: group[0],
-          timeZone: resolvedTimeZone,
-          locale,
-          format,
-          hour12,
-          showTimeZone,
-          timeZoneLabel,
-        });
-      }
-
-      const first = group[0];
-      const last = group[group.length - 1];
-      const firstParts = getDateTimeParts({
-        date: first,
-        timeZone: resolvedTimeZone,
-        locale,
-        hour12,
-      });
-      const lastParts = getDateTimeParts({
-        date: last,
-        timeZone: resolvedTimeZone,
-        locale,
-        hour12,
-      });
-      const rangeText =
-        format === "time"
-          ? `${firstParts.time}${rangeSeparator}${lastParts.time}`
-          : `${dateKey} ${firstParts.time}${rangeSeparator}${lastParts.time}`;
-
-      return appendTimeZone(rangeText, showTimeZone, timeZoneLabel);
-    })
-    .join(groupSeparator);
+    // Built-in ranges show the endpoints. Custom templates keep every value.
+    const endpoints = format === "time" || format === "datetime";
+    const points = endpoints && group.length > 2 ? [group[0], group[group.length - 1]] : group;
+    const prefix = format === "datetime" ? `${dateKey} ` : "";
+    const labels = showTimeZone
+      ? points.map(({ date }) => getTimeZoneLabel(timeZone, resolvedTimeZone, locale, date))
+      : [];
+    // During a clock change the same local hour may occur twice. Label both
+    // endpoints in that case, otherwise show the shared offset once.
+    const mixed = labels.some((label) => label !== labels[0]);
+    const text = points
+      .map(({ text }, index) => mixed ? `${text} ${labels[index]}` : text)
+      .join(rangeSeparator);
+    return prefix + text + (labels.length && !mixed ? ` ${labels[0]}` : "");
+  }).join(groupSeparator);
 }

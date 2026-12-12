@@ -9,23 +9,22 @@ import {
   DEFAULT_YEAR_TEMPLATES,
   type DateFormatter,
   resolveFormatter,
-} from "@/lib/format-date";
+} from "../../lib/format-date";
 import { useEasyI18n, useEasyT } from "@/i18n";
-import { useConfig } from "@/components/ui/config-provider";
+import { useResolvedTimeZone } from "@/hooks/use-resolved-time-zone";
 import { Button } from "@/components/ui/button";
 import {
   DatePickerPanel,
   type DatePickerType,
   type DisabledDate,
-} from "@/components/ui/date-picker-panel";
+} from "./lazy-date-picker-panel";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { TimezoneSelect, TimeZoneTag } from "@/components/ui/time-zone-select";
 import {
   calendarDateToZonedDate,
-  normalizeDateTimeZone,
   toZonedCalendarDate,
   type TimeZoneOption,
-} from "@/lib/date-time-zone";
+} from "../../lib/date-time-zone";
 
 export type DatePickerProps = {
   /** 选择粒度；year/month 分别返回当年/当月第一天 */
@@ -79,33 +78,24 @@ export function DatePicker({
   showTimeZone = true,
   format,
 }: DatePickerProps): React.ReactElement {
-  const { timeZone: configTimeZone } = useConfig();
+  const { resolvedTimeZone, updateTimeZone } = useResolvedTimeZone({
+    timeZone,
+    defaultTimeZone,
+    onTimeZoneChange,
+  });
   const [open, setOpen] = React.useState(false);
   const [pendingDate, setPendingDate] = React.useState<Date | undefined>(value);
-  const [internalTimeZone, setInternalTimeZone] = React.useState(() =>
-    normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-  );
   const { locale } = useEasyI18n();
   const t = useEasyT();
-  const resolvedTimeZone = normalizeDateTimeZone(timeZone ?? internalTimeZone);
-
-  React.useEffect(() => {
-    if (timeZone === undefined) {
-      setInternalTimeZone(
-        normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-      );
-    }
-  }, [configTimeZone, defaultTimeZone, timeZone]);
   const calendarValue = React.useMemo(
     () => toZonedCalendarDate(value, resolvedTimeZone),
     [value, resolvedTimeZone],
   );
   const activeDate = open ? pendingDate : value;
   const activeCalendarValue = React.useMemo(
-    () => toZonedCalendarDate(activeDate, resolvedTimeZone),
-    [activeDate, resolvedTimeZone],
+    () => activeDate === value ? calendarValue : toZonedCalendarDate(activeDate, resolvedTimeZone),
+    [activeDate, calendarValue, resolvedTimeZone, value],
   );
-  const calendarToday = toZonedCalendarDate(new Date(), resolvedTimeZone);
   const formatter = React.useMemo(
     () => {
       const templates =
@@ -129,16 +119,12 @@ export function DatePicker({
 
   const handleTimeZoneChange = React.useCallback(
     (nextTimeZone: string) => {
-      const normalized = normalizeDateTimeZone(nextTimeZone);
       const currentCalendarValue = toZonedCalendarDate(
         open ? pendingDate : value,
         resolvedTimeZone,
       );
 
-      if (timeZone === undefined) {
-        setInternalTimeZone(normalized);
-      }
-      onTimeZoneChange?.(normalized);
+      const normalized = updateTimeZone(nextTimeZone);
 
       if (currentCalendarValue) {
         setPendingDate(
@@ -150,7 +136,7 @@ export function DatePicker({
         );
       }
     },
-    [onTimeZoneChange, open, pendingDate, resolvedTimeZone, timeZone, value],
+    [open, pendingDate, resolvedTimeZone, updateTimeZone, value],
   );
 
   const handleOpenChange = React.useCallback(
@@ -265,17 +251,13 @@ export function DatePicker({
         <DatePickerPanel
           className="mx-auto"
           key={`${type}-${open ? "open" : "closed"}`}
-          defaultMonth={
-            activeCalendarValue ??
-            toZonedCalendarDate(defaultValue, resolvedTimeZone) ??
-            calendarToday
-          }
+          defaultValue={defaultValue}
           disabledDate={disabledDate}
           endYear={endYear}
           onDateSelect={handlePanelSelect}
           selectedDate={activeCalendarValue}
           startYear={startYear}
-          today={calendarToday}
+          timeZone={resolvedTimeZone}
           type={type}
         />
         {type === "date" && (

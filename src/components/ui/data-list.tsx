@@ -2,11 +2,12 @@
 
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
+import { useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   CopyableText,
   type CopyableTextProps,
-} from "@/components/ui/copyable-text";
+} from "./copyable-text";
 import {
   Tooltip,
   TooltipPopup,
@@ -54,30 +55,38 @@ const DataListContext = React.createContext<DataListContextValue>({
 /* useIsOverflow — 监听元素是否溢出（宽 / 高）                         */
 /* ------------------------------------------------------------------ */
 
-function useIsOverflow<T extends HTMLElement>(): [
-  React.RefObject<T | null>,
-  boolean,
-] {
-  const ref = React.useRef<T | null>(null);
+function useIsOverflow<T extends HTMLElement>(
+  enabled: boolean,
+  content: React.ReactNode,
+  lines?: number,
+): [React.RefCallback<T> | undefined, boolean] {
+  const element = React.useRef<T | null>(null);
+  const observer = React.useRef<ResizeObserver | null>(null);
   const [overflow, setOverflow] = React.useState(false);
 
-  React.useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const check = () => {
-      // 1px 容差，避免 sub-pixel 抖动误判
-      setOverflow(
-        el.scrollWidth - el.clientWidth > 1 ||
-          el.scrollHeight - el.clientHeight > 1,
-      );
-    };
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    return () => ro.disconnect();
+  const check = React.useCallback(() => {
+    const el = element.current;
+    if (!el) return;
+    // 1px 容差，避免 sub-pixel 抖动误判。
+    setOverflow(el.scrollWidth - el.clientWidth > 1 || el.scrollHeight - el.clientHeight > 1);
   }, []);
 
-  return [ref, overflow];
+  // Tooltip 挂载、关闭时会替换 dt，观察器跟随实际节点绑定和释放。
+  const attach = React.useCallback((node: T | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    element.current = node;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    observer.current = new ResizeObserver(check);
+    observer.current.observe(node);
+  }, [check]);
+
+  // 文本或行数变化时，外框尺寸可能不变，ResizeObserver 不会触发。
+  React.useEffect(() => {
+    if (enabled) check();
+  }, [check, content, enabled, lines]);
+
+  return [enabled ? attach : undefined, enabled && overflow];
 }
 
 /* ------------------------------------------------------------------ */
@@ -238,15 +247,14 @@ export const DataListLabel = React.forwardRef<HTMLElement, DataListLabelProps>(
     ref,
   ): React.ReactElement {
     const { orientation } = React.useContext(DataListContext);
-    const [overflowRef, isOverflow] = useIsOverflow<HTMLElement>();
+    const [overflowRef, isOverflow] = useIsOverflow<HTMLElement>(tooltip, children);
 
     // 同时维护内/外两个 ref（外部传入的 forwardRef + 内部 overflow 检测）
     const setRef = React.useCallback(
       (node: HTMLElement | null) => {
-        (overflowRef as React.MutableRefObject<HTMLElement | null>).current =
-          node;
+        overflowRef?.(node);
         if (typeof ref === "function") ref(node);
-        else if (ref) (ref as React.MutableRefObject<unknown>).current = node;
+        else if (ref) ref.current = node;
       },
       [overflowRef, ref],
     );
@@ -263,7 +271,8 @@ export const DataListLabel = React.forwardRef<HTMLElement, DataListLabelProps>(
 
     const dt = (
       <dt
-        ref={setRef as React.Ref<HTMLElement>}
+        ref={setRef}
+        tabIndex={isOverflow ? 0 : undefined}
         className={cn(
           "min-w-0 truncate font-medium text-muted-foreground",
           className,
@@ -276,12 +285,12 @@ export const DataListLabel = React.forwardRef<HTMLElement, DataListLabelProps>(
       </dt>
     );
 
-    if (!tooltip) return dt;
+    if (!isOverflow) return dt;
 
     return (
-      <Tooltip disabled={!isOverflow}>
+      <Tooltip>
         <TooltipTrigger render={dt} />
-        <TooltipPopup side="top">{tooltipContent ?? children}</TooltipPopup>
+        <TooltipPopup role="tooltip" side="top">{tooltipContent ?? children}</TooltipPopup>
       </Tooltip>
     );
   },
@@ -331,6 +340,7 @@ export const DataListValue = React.forwardRef<HTMLElement, DataListValueProps>(
     { className, children, collapsible, copyable, ...props },
     ref,
   ): React.ReactElement {
+    const t = useEasyT("zh-CN");
     const collapseLines =
       collapsible && typeof collapsible === "object" && collapsible.lines
         ? collapsible.lines
@@ -338,7 +348,10 @@ export const DataListValue = React.forwardRef<HTMLElement, DataListValueProps>(
     const collapsibleEnabled = !!collapsible;
 
     const [expanded, setExpanded] = React.useState(false);
-    const [contentRef, isOverflow] = useIsOverflow<HTMLDivElement>();
+    const [contentRef, isOverflow] = useIsOverflow<HTMLDivElement>(
+      collapsibleEnabled && !expanded, children, collapseLines,
+    );
+    if (!collapsibleEnabled && expanded) setExpanded(false);
 
     // 仅当折叠开启 & 内容溢出时显示「展开/收起」
     const showToggle = collapsibleEnabled && (isOverflow || expanded);
@@ -360,11 +373,7 @@ export const DataListValue = React.forwardRef<HTMLElement, DataListValueProps>(
         : copyable && typeof copyable === "object"
           ? copyable
           : null;
-    const copyValue =
-      copyConfig?.value ??
-      (typeof children === "string" || typeof children === "number"
-        ? String(children)
-        : nodeToString(children));
+    const copyValue = copyConfig ? copyConfig.value ?? nodeToString(children) : undefined;
 
     return (
       <dd
@@ -379,7 +388,7 @@ export const DataListValue = React.forwardRef<HTMLElement, DataListValueProps>(
       >
         <div className="min-w-0 flex-1 overflow-hidden">
           <div
-            ref={contentRef as React.Ref<HTMLDivElement>}
+            ref={contentRef}
             className="min-w-0"
             style={collapsedStyle}
           >
@@ -394,11 +403,11 @@ export const DataListValue = React.forwardRef<HTMLElement, DataListValueProps>(
             >
               {expanded ? (
                 <>
-                  收起 <ChevronUpIcon className="size-3" />
+                  {t("actions.collapse")} <ChevronUpIcon className="size-3" />
                 </>
               ) : (
                 <>
-                  展开 <ChevronDownIcon className="size-3" />
+                  {t("actions.expand")} <ChevronDownIcon className="size-3" />
                 </>
               )}
             </button>

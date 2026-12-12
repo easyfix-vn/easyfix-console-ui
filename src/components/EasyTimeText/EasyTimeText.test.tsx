@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EasyTimeText } from "./EasyTimeText";
 import {
   formatTimeText,
@@ -54,6 +54,54 @@ describe("EasyTimeText", () => {
         { timeZone: "UTC" },
       ),
     ).toBe("2026-01-01 01:00 UTC+00; 2026-01-02 02:15 UTC+00");
+  });
+
+  it("uses the offset of each local day across daylight saving changes", () => {
+    expect(
+      formatTimeText(["2026-07-06T16:00:00Z", "2026-01-06T16:00:00Z"], {
+        timeZone: "America/New_York",
+      }),
+    ).toBe("2026-01-06 11:00 UTC-05; 2026-07-06 12:00 UTC-04");
+  });
+
+  it("distinguishes both occurrences of a repeated local hour", () => {
+    const dates = ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z"];
+    const options = { timeZone: "America/New_York" };
+    expect(formatTimeText(dates, options)).toBe(
+      "2026-11-01 01:30 UTC-04 - 01:30 UTC-05",
+    );
+    expect(formatTimeText(dates, { ...options, format: "HH:mm:ss" })).toBe(
+      "01:30:00 UTC-04 - 01:30:00 UTC-05",
+    );
+    expect(formatTimeText(dates, { ...options, format: "date" })).toBe("2026-11-01");
+    expect(formatTimeText(dates, { ...options, format: "time", showTimeZone: false }))
+      .toBe("01:30 - 01:30");
+  });
+
+  it.each(["ar-EG", "th-TH"])("computes offsets independently of %s digits and calendar", (locale) => {
+    const text = formatTimeText("2026-07-06T16:00:00Z", {
+      timeZone: "Asia/Kathmandu",
+      format: "YYYY/M/D H:m:s",
+      locale,
+    });
+    expect(text).toMatch(/ UTC\+05:45$/);
+    expect(text).not.toContain("NaN");
+  });
+
+  it("reuses formatters across rows and skips offset math for date-only cells", () => {
+    const parts = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+    try {
+      for (let row = 0; row < 50; row++) {
+        formatTimeText(Date.UTC(2026, 0, 1, row), {
+          timeZone: "Pacific/Marquesas",
+          format: "date",
+        });
+      }
+      expect(parts).toHaveBeenCalledTimes(50);
+      expect(new Set(parts.mock.contexts).size).toBe(1);
+    } finally {
+      parts.mockRestore();
+    }
   });
 
   it("applies text size classes", () => {

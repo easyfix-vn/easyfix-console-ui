@@ -45,4 +45,24 @@ describe("EasyModelSelector", () => {
       2,
     );
   });
+
+  it("skips disabled tiers in the direction of keyboard travel", async () => {
+    const user = userEvent.setup();
+    const options = [
+      { value: "first", label: "First" },
+      { value: "second", label: "Second", disabled: true },
+      { value: "third", label: "Third" },
+      { value: "last", label: "Last", disabled: true },
+    ];
+    render(<EasyModelSelector defaultValue="first" options={options} />);
+    await user.click(screen.getByText("First"));
+    const slider = screen.getByRole("slider");
+    slider.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Third");
+    await user.keyboard("{ArrowLeft}");
+    expect(slider).toHaveAttribute("aria-valuetext", "First");
+    await user.keyboard("{End}");
+    expect(slider).toHaveAttribute("aria-valuetext", "Third");
+  });
 });

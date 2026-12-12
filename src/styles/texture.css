@@ -1,0 +1,81 @@
+/*! Patterns adapted from Cult UI. MIT © 2023 Jordan-Gilliam. See THIRD-PARTY-NOTICES.md. */
+@layer components {
+  .ef-texture-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none !important;
+    user-select: none;
+    border-radius: inherit;
+    color: var(--foreground);
+    --ef-texture-ink: color-mix(in srgb, currentColor var(--ef-texture-density, 30%), transparent);
+  }
+
+  .ef-texture-overlay[data-texture="dots"] {
+    --ef-texture-density: 40%;
+    background-image: radial-gradient(circle at 1px 1px, var(--ef-texture-ink) 1px, transparent 1.15px);
+    background-size: 8px 8px;
+  }
+  .ef-texture-overlay[data-texture="grid"] {
+    background-image: linear-gradient(var(--ef-texture-ink) 1px, transparent 1px),
+      linear-gradient(90deg, var(--ef-texture-ink) 1px, transparent 1px);
+    background-size: 12px 12px;
+  }
+  .ef-texture-overlay[data-texture="noise"] {
+    --ef-texture-density: 25%;
+    background-image: radial-gradient(circle at 2px 2px, var(--ef-texture-ink) 1px, transparent 1.15px);
+    background-size: 6px 6px;
+  }
+  .ef-texture-overlay[data-texture="crosshatch"] {
+    background-image: repeating-linear-gradient(45deg, transparent 0 2px, var(--ef-texture-ink) 2px 4px),
+      repeating-linear-gradient(-45deg, transparent 0 2px, var(--ef-texture-ink) 2px 4px);
+  }
+  .ef-texture-overlay[data-texture="diagonal"] {
+    --ef-texture-density: 20%;
+    background-image: repeating-linear-gradient(-45deg, var(--ef-texture-ink) 0 1px, transparent 1px 6px);
+  }
+  .ef-texture-overlay[data-texture="radialDots"] {
+    background-image: radial-gradient(circle, var(--ef-texture-ink) 1.15px, transparent 1.35px);
+    background-size: 5px 5px;
+    mask-image: repeating-radial-gradient(circle at center, black 0 3px, transparent 4px 8px, black 9px 11px);
+  }
+  .ef-texture-overlay[data-texture="scatteredDots"] {
+    background-image: radial-gradient(circle at 3px 7px, var(--ef-texture-ink) 1px, transparent 1.15px),
+      radial-gradient(circle at 11px 2px, var(--ef-texture-ink) 1px, transparent 1.15px),
+      radial-gradient(circle at 7px 12px, var(--ef-texture-ink) 1px, transparent 1.15px);
+    background-size: 16px 16px;
+  }
+  .ef-texture-overlay[data-texture="halftone"] {
+    --ef-texture-density: 40%;
+    background-image: radial-gradient(circle, var(--ef-texture-ink) 25%, transparent 26%);
+    background-size: 10px 10px;
+  }
+  .ef-texture-overlay[data-texture="triangular"] {
+    background-image: conic-gradient(var(--ef-texture-ink) 0 120deg, transparent 120deg 240deg, var(--ef-texture-ink) 240deg 1turn);
+    background-size: 8px 8px;
+  }
+  .ef-texture-overlay[data-texture="chevron"] {
+    --ef-texture-density: 20%;
+    background-image: repeating-linear-gradient(45deg, var(--ef-texture-ink) 0 2px, transparent 2px 8px),
+      repeating-linear-gradient(-45deg, var(--ef-texture-ink) 0 2px, transparent 2px 8px);
+  }
+  .ef-texture-overlay[data-texture="paperGrain"] {
+    --ef-texture-density: 10%;
+    background-image: repeating-linear-gradient(0deg, var(--ef-texture-ink) 0, transparent 1px 3px),
+      repeating-linear-gradient(90deg, var(--ef-texture-ink) 0, transparent 1px 4px),
+      repeating-linear-gradient(45deg, color-mix(in srgb, currentColor 5%, transparent) 0, transparent 1px 5px);
+  }
+  .ef-texture-overlay[data-texture="horizontalLines"],
+  .ef-texture-overlay[data-texture="verticalLines"] {
+    --ef-texture-density: 25%;
+    background-image: repeating-linear-gradient(var(--ef-texture-angle, 0deg), var(--ef-texture-ink) 0 1px, transparent 1px 4px);
+  }
+  .ef-texture-overlay[data-texture="verticalLines"] { --ef-texture-angle: 90deg; }
+
+  /* Negative z-index places an explicit texture between the card fill and its content. */
+  :is([data-slot="card"], [data-slot="card-frame"]):has(> .ef-texture-overlay) { isolation: isolate; }
+
+  @media (forced-colors: active) {
+    .ef-texture-overlay { display: none !important; }
+  }
+}

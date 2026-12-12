@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   EasyHolidayScheduleView,
   validateHolidaySchedule,
-} from "./EasyHolidaySchedule";
+} from "./index";
 
 describe("EasyHolidaySchedule", () => {
   it("validates required dates, ordered end date, and ranges", () => {

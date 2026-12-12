@@ -33,7 +33,7 @@ export function EasyNavigationRail({ items, activeKey, onSelect, header, footer,
         {items.map((item) => (
           <li key={item.key}>
             <Tooltip>
-              <TooltipTrigger render={<Button variant={activeKey === item.key ? "secondary" : "ghost"} size="icon" className={cn("size-9 rounded-md sm:size-9", activeKey === item.key && "text-primary")} aria-label={item.label} title={item.label} aria-current={activeKey === item.key ? "page" : undefined} disabled={item.disabled} onClick={() => onSelect(item.key)} />}>
+              <TooltipTrigger render={<Button variant="ghost" size="icon" className={cn("size-9 rounded-md sm:size-9 pointer-coarse:min-h-11", activeKey === item.key && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary")} aria-label={item.label} title={item.label} aria-current={activeKey === item.key ? "page" : undefined} disabled={item.disabled} onClick={() => onSelect(item.key)} />}>
                 <span aria-hidden="true" className="flex items-center justify-center [&_svg]:size-4">{item.icon}</span>
               </TooltipTrigger>
               <TooltipPopup side="right">{item.label}</TooltipPopup>

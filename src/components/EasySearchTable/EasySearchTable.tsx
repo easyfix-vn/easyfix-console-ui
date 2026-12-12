@@ -2,7 +2,9 @@ import { useEffect, useState, useMemo, useRef, type CSSProperties } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Ghost, LayoutGrid, List, Table2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { hasSlotContent } from '@/lib/has-slot-content'
 import { useEasyT } from '@/i18n'
+import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -38,8 +40,9 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
+import { areSearchValuesEqual } from '../EasySearchForm/utils'
+import { SearchFormLayout } from '../EasySearchForm/EasySearchForm'
 import {
-  EasySearchForm,
   EASY_SEARCH_FORM_DEFAULT_COLLAPSE_THRESHOLD,
   getSearchFieldDefaultValues,
 } from '../EasySearchForm'
@@ -52,7 +55,9 @@ export type EasySearchTableExportContext<T> = {
   data: T[]
   columns: ColumnDef<T>[]
   visibleKeys: string[]
+  /** 筛选表单中的当前草稿。 */
   searchValues: Record<string, unknown>
+  /** 最近一次已提交的筛选条件，不含分页。 */
   exportParams: Record<string, unknown>
   close: () => void
   exportCurrentData: () => void
@@ -77,6 +82,11 @@ export type EasySearchTableProps<T> = {
   defaultView?: SearchTableView
   views?: SearchTableView[]
   skeletonRows?: number
+  /** 新增、批量编辑等记录操作。 */
+  toolbarStart?: ReactNode
+  /** 刷新、业务导出等结果操作，排在内置视图、导出和列设置前。 */
+  toolbarEnd?: ReactNode
+  /** 兼容旧调用。未指定 toolbarStart 时显示在工具栏左侧。 */
   toolbarActions?: ReactNode
   showExport?: boolean
   exportFileName?: string
@@ -99,52 +109,43 @@ const viewIcons: Record<SearchTableView, typeof Table2> = {
   list: List,
 }
 
-function getColumnOrder<T>(columns: ColumnDef<T>[]) {
-  return columns.filter((column) => !column.hidden).map((column) => column.key)
+// 骨架和真实内容共享列数；工作台侧栏、抽屉会独立改变表格可用宽度。
+const resultPanel = 'rounded-2xl border border-border bg-card p-4 shadow-(--easy-shadow-surface)'
+const cardColumns = 'grid gap-4 @[768px]/easy-search-table:grid-cols-2 @[1280px]/easy-search-table:grid-cols-3'
+const listColumns = 'grid gap-3 @[768px]/easy-search-table:grid-cols-[minmax(180px,1.2fr)_minmax(0,2fr)] @[768px]/easy-search-table:items-center'
+const listDetailColumns = 'grid min-w-0 gap-x-4 gap-y-2 @[640px]/easy-search-table:grid-cols-2 @[1280px]/easy-search-table:grid-cols-3'
+
+function renderCell<T extends Record<string, unknown>>(record: T, col: ColumnDef<T>) {
+  if (col.render) return col.render(record[col.key], record)
+  const value = record[col.key]
+  return value == null ? '—' : String(value)
 }
 
-function getDefaultVisibleKeys<T>(columns: ColumnDef<T>[]) {
-  return columns
-    .filter((column) => !column.hidden && column.defaultVisible !== false)
-    .map((column) => column.key)
-}
-
-function areSearchValuesEqual(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true
-
-  if (left instanceof Date && right instanceof Date) {
-    return left.getTime() === right.getTime()
-  }
-
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length &&
-      left.every((value, index) => areSearchValuesEqual(value, right[index]))
-  }
-
-  if (
-    left !== null &&
-    right !== null &&
-    typeof left === 'object' &&
-    typeof right === 'object'
-  ) {
-    const leftRecord = left as Record<string, unknown>
-    const rightRecord = right as Record<string, unknown>
-    const leftKeys = Object.keys(leftRecord).filter(
-      (key) => leftRecord[key] !== undefined,
-    )
-    const rightKeys = Object.keys(rightRecord).filter(
-      (key) => rightRecord[key] !== undefined,
-    )
-
-    return leftKeys.length === rightKeys.length &&
-      leftKeys.every(
-        (key) =>
-          Object.prototype.hasOwnProperty.call(rightRecord, key) &&
-          areSearchValuesEqual(leftRecord[key], rightRecord[key]),
-      )
-  }
-
-  return false
+function TableEmptyState({ render, view, searchValues, reset }: EasySearchTableEmptyContext & {
+  render?: (context: EasySearchTableEmptyContext) => ReactNode
+}) {
+  const t = useEasyT()
+  return (
+    <div className="min-w-0" data-slot="easy-search-table-empty">
+      {render ? (
+        render({ view, searchValues, reset })
+      ) : (
+        <Empty className="min-h-48 py-10 @[768px]/easy-search-table:py-12">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Ghost />
+            </EmptyMedia>
+            <EmptyTitle className="text-base">
+              {t('searchTable.empty')}
+            </EmptyTitle>
+            <EmptyDescription>
+              {t('searchTable.emptyDescription')}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+    </div>
+  )
 }
 
 export function EasySearchTable<T extends Record<string, unknown>>({
@@ -160,6 +161,8 @@ export function EasySearchTable<T extends Record<string, unknown>>({
   defaultView = 'table',
   views: viewsProp,
   skeletonRows = 5,
+  toolbarStart,
+  toolbarEnd,
   toolbarActions,
   showExport = true,
   exportFileName = 'table-data.csv',
@@ -176,8 +179,8 @@ export function EasySearchTable<T extends Record<string, unknown>>({
   searchThrottleMs = 300,
 }: EasySearchTableProps<T>) {
   const t = useEasyT()
-  const [columnOrder, setColumnOrder] = useState(() => getColumnOrder(columns))
-  const [visibleKeys, setVisibleKeys] = useState(() => getDefaultVisibleKeys(columns))
+  const [columnOrder, setColumnOrder] = useState<string[]>([])
+  const [visibility, setVisibility] = useState(() => new Map<string, boolean>())
   const availableViews = useMemo(() => {
     if (viewsProp) return viewsProp
     const views: SearchTableView[] = ['table']
@@ -193,33 +196,15 @@ export function EasySearchTable<T extends Record<string, unknown>>({
     () => getSearchFieldDefaultValues(searchFields),
     [searchFields],
   )
-  const [searchValues, setSearchValues] = useState<Record<string, unknown>>(
-    () => getSearchFieldDefaultValues(searchFields),
-  )
+  const [searchValues, setSearchValues] = useState(defaultSearchValues)
   const [exportOpen, setExportOpen] = useState(false)
   const [sortState, setSortState] = useState<SortState | null>(defaultSort ?? null)
   const [jumpPage, setJumpPage] = useState('')
   const [internalPageSize, setInternalPageSize] = useState(pageSize)
-  const lastSubmittedSearchValuesRef = useRef<Record<string, unknown>>(
-    getSearchFieldDefaultValues(searchFields),
-  )
+  const lastSubmittedSearchValuesRef = useRef(defaultSearchValues)
   const pendingSearchValuesRef = useRef<Record<string, unknown> | null>(null)
   const searchThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSearchRunAtRef = useRef(0)
-  useEffect(() => {
-    const availableKeys = getColumnOrder(columns)
-    const defaultVisibleKeys = getDefaultVisibleKeys(columns)
-    setColumnOrder((currentOrder) => [
-      ...currentOrder.filter((key) => availableKeys.includes(key)),
-      ...availableKeys.filter((key) => !currentOrder.includes(key)),
-    ])
-    setVisibleKeys((currentKeys) =>
-      [
-        ...currentKeys.filter((key) => availableKeys.includes(key)),
-        ...defaultVisibleKeys.filter((key) => !currentKeys.includes(key)),
-      ],
-    )
-  }, [columns])
 
   useEffect(
     () => () => {
@@ -230,19 +215,31 @@ export function EasySearchTable<T extends Record<string, unknown>>({
     [],
   )
 
+  // 只存用户配置。父页面更新列定义或刷新数据时，保留已有选择，新列采用默认值。
   const orderedColumns = useMemo(() => {
-    const columnMap = new Map(columns.map((column) => [column.key, column]))
-    return columnOrder
-      .map((key) => columnMap.get(key))
-      .filter((column): column is ColumnDef<T> => {
-        return Boolean(column) && column?.hidden !== true
-      })
+    const available = columns.filter((column) => !column.hidden)
+    if (!columnOrder.length) return available
+    const remaining = new Map(available.map((column) => [column.key, column]))
+    const ordered: ColumnDef<T>[] = []
+    for (const key of columnOrder) {
+      const column = remaining.get(key)
+      if (column) ordered.push(column)
+      remaining.delete(key)
+    }
+    return [...ordered, ...remaining.values()]
   }, [columns, columnOrder])
 
   const visibleColumns = useMemo(
-    () => orderedColumns.filter((c) => visibleKeys.includes(c.key)),
-    [orderedColumns, visibleKeys],
+    () => orderedColumns.filter((column) => visibility.get(column.key) ?? column.defaultVisible !== false),
+    [orderedColumns, visibility],
   )
+  const visibleKeys = useMemo(() => visibleColumns.map((column) => column.key), [visibleColumns])
+
+  function changeVisibility(keys: string[]) {
+    const selected = new Set(keys)
+    setVisibility(new Map(orderedColumns.map(({ key }) => [key, selected.has(key)])))
+  }
+
   const exportColumns = useMemo(
     () => visibleColumns.filter((c) => c.exportable !== false),
     [visibleColumns],
@@ -269,31 +266,38 @@ export function EasySearchTable<T extends Record<string, unknown>>({
   }, [visibleColumns])
 
   const totalPages = Math.max(1, Math.ceil(total / internalPageSize))
-  const exportParams = useMemo(() => ({ ...searchValues }), [searchValues])
+  const [exportParams, setExportParams] = useState(() => ({ ...defaultSearchValues }))
 
-  function submitSearch(values: Record<string, unknown>) {
-    if (areSearchValuesEqual(lastSubmittedSearchValuesRef.current, values)) {
+  function rememberSubmitted(values: Record<string, unknown>) {
+    lastSubmittedSearchValuesRef.current = { ...values }
+    setExportParams({ ...values })
+  }
+
+  function submitSearch(values: Record<string, unknown>, firstPage = false) {
+    if (!firstPage && areSearchValuesEqual(lastSubmittedSearchValuesRef.current, values)) {
       return
     }
 
-    lastSubmittedSearchValuesRef.current = { ...values }
+    rememberSubmitted(values)
     lastSearchRunAtRef.current = Date.now()
-    onSearch({ page: 1, pageSize: internalPageSize, ...values })
+    onSearch({ ...values, page: 1, pageSize: internalPageSize })
   }
 
-  function scheduleSearch(values: Record<string, unknown>) {
+  function scheduleSearch(values: Record<string, unknown>, reset = false) {
     const nextValues = { ...values }
     const throttleMs = Math.max(0, searchThrottleMs)
 
     pendingSearchValuesRef.current = nextValues
 
-    if (throttleMs === 0) {
+    // 手动查询和重置从其他页回到首页，即使条件未变。自动失焦仍只提交变化。
+    const returnToFirstPage = page !== 1 && (reset || searchMode === 'manual')
+    if (throttleMs === 0 || returnToFirstPage) {
       if (searchThrottleTimerRef.current) {
         clearTimeout(searchThrottleTimerRef.current)
         searchThrottleTimerRef.current = null
       }
       pendingSearchValuesRef.current = null
-      submitSearch(nextValues)
+      submitSearch(nextValues, returnToFirstPage)
       return
     }
 
@@ -324,7 +328,7 @@ export function EasySearchTable<T extends Record<string, unknown>>({
 
   function handleReset(values = defaultSearchValues) {
     setSearchValues(values)
-    scheduleSearch(values)
+    scheduleSearch(values, true)
   }
 
   function handlePageChange(newPage: number) {
@@ -341,7 +345,7 @@ export function EasySearchTable<T extends Record<string, unknown>>({
       searchThrottleTimerRef.current = null
     }
     pendingSearchValuesRef.current = null
-    lastSubmittedSearchValuesRef.current = { ...submittedValues }
+    rememberSubmitted(submittedValues)
     setInternalPageSize(newSize)
     onSearch({ ...submittedValues, page: 1, pageSize: newSize })
   }
@@ -372,11 +376,28 @@ export function EasySearchTable<T extends Record<string, unknown>>({
     })
   }, [data, sortState])
 
-  function renderCell(record: T, col: ColumnDef<T>) {
-    if (col.render) return col.render(record[col.key], record)
-    const value = record[col.key]
-    return value == null ? '—' : String(value)
-  }
+  // 编辑筛选草稿、输入跳转页码或打开导出菜单时无需重建所有单元格。
+  const tableRows = useMemo(() => {
+    if (loading || view !== 'table') return null
+    return sortedData.map((record, idx) => (
+      <TableRow key={(record['id'] as string) ?? idx}>
+        {visibleColumns.map((col) => {
+          const sticky = stickyStyles.get(col.key)
+          return (
+            <TableCell
+              key={col.key}
+              className={cn('whitespace-nowrap px-3', sticky && 'bg-card')}
+              style={sticky}
+            >
+              <div className="truncate" title={String(record[col.key] ?? '')}>
+                {renderCell(record, col)}
+              </div>
+            </TableCell>
+          )
+        })}
+      </TableRow>
+    ))
+  }, [loading, view, sortedData, visibleColumns, stickyStyles])
 
   function getExportValue(record: T, col: ColumnDef<T>) {
     if (col.exportValue) return col.exportValue(record[col.key], record)
@@ -391,7 +412,7 @@ export function EasySearchTable<T extends Record<string, unknown>>({
 
   function exportCurrentData() {
     const headers = exportColumns.map((col) => t(col.headerKey))
-    const rows = data.map((record) =>
+    const rows = sortedData.map((record) =>
       exportColumns.map((col) => escapeCsvCell(getExportValue(record, col))).join(','),
     )
     const csv = [headers.map(escapeCsvCell).join(','), ...rows].join('\n')
@@ -406,7 +427,7 @@ export function EasySearchTable<T extends Record<string, unknown>>({
   }
 
   const exportContext: EasySearchTableExportContext<T> = {
-    data,
+    data: sortedData,
     columns: exportColumns,
     visibleKeys,
     searchValues,
@@ -420,7 +441,6 @@ export function EasySearchTable<T extends Record<string, unknown>>({
       <Button
         variant="outline"
         size="icon"
-        className="size-8"
         aria-label={t('actions.export')}
         onClick={renderExportContent ? undefined : exportCurrentData}
       >
@@ -435,7 +455,7 @@ export function EasySearchTable<T extends Record<string, unknown>>({
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild>{button}</PopoverTrigger>
               <PopoverContent align="start" className="w-80">
-                {renderExportContent(exportContext)}
+                {exportOpen && renderExportContent(exportContext)}
               </PopoverContent>
             </Popover>
           ) : button}
@@ -447,56 +467,68 @@ export function EasySearchTable<T extends Record<string, unknown>>({
     return trigger
   }
 
-  function renderDefaultCard(record: T) {
+  const resultItems = useMemo(() => {
+    if (loading || view === 'table') return null
     const [titleColumn, ...detailColumns] = visibleColumns
-    return (
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        {titleColumn && (
-          <div className="mb-3 truncate border-b border-[var(--border)] pb-3 text-base font-semibold text-[var(--card-foreground)]">
-            {renderCell(record, titleColumn)}
-          </div>
-        )}
-        <div className="space-y-2.5">
-          {detailColumns.map((col) => (
-            <div key={col.key} className="flex items-start justify-between gap-3 text-sm">
-              <span className="shrink-0 text-[var(--muted-foreground)]">{t(col.headerKey)}</span>
-              <span className="min-w-0 truncate text-right text-[var(--card-foreground)]">{renderCell(record, col)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    )
-  }
 
-  function renderDefaultListItem(record: T) {
-    const [titleColumn, ...detailColumns] = visibleColumns
-    return (
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm transition-colors duration-200 hover:bg-[var(--accent)]/50">
-        <div className="grid gap-3 md:grid-cols-[minmax(180px,1.2fr)_minmax(0,2fr)] md:items-center">
-          <div className="min-w-0 truncate text-base font-semibold text-[var(--card-foreground)]">
-            {titleColumn ? renderCell(record, titleColumn) : '—'}
-          </div>
-          <div className="grid min-w-0 gap-x-4 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
+    function renderDefaultCard(record: T) {
+      return (
+        <div className={resultPanel}>
+          {titleColumn && (
+            <div className="mb-3 truncate border-b border-border pb-3 text-base font-semibold text-card-foreground">
+              {renderCell(record, titleColumn)}
+            </div>
+          )}
+          <div className="space-y-2.5">
             {detailColumns.map((col) => (
-              <div key={col.key} className="flex min-w-0 items-center gap-1.5">
-                <span className="shrink-0 text-xs text-[var(--muted-foreground)]">{t(col.headerKey)}</span>
-                <span className="min-w-0 truncate text-[var(--card-foreground)]">{renderCell(record, col)}</span>
+              <div key={col.key} className="flex items-start justify-between gap-3 text-sm">
+                <span className="shrink-0 text-muted-foreground">{t(col.headerKey)}</span>
+                <span className="min-w-0 truncate text-right text-card-foreground">{renderCell(record, col)}</span>
               </div>
             ))}
           </div>
         </div>
+      )
+    }
+
+    function renderDefaultListItem(record: T) {
+      return (
+        <div className={resultPanel}>
+          <div className={listColumns}>
+            <div className="min-w-0 truncate text-base font-semibold text-card-foreground">
+              {titleColumn ? renderCell(record, titleColumn) : '—'}
+            </div>
+            <div className={cn(listDetailColumns, 'text-sm')}>
+              {detailColumns.map((col) => (
+                <div key={col.key} className="flex min-w-0 items-center gap-1.5">
+                  <span className="shrink-0 text-xs text-muted-foreground">{t(col.headerKey)}</span>
+                  <span className="min-w-0 truncate text-card-foreground">{renderCell(record, col)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    const renderItem = view === 'card'
+      ? renderCard ?? renderDefaultCard
+      : renderListItem ?? renderDefaultListItem
+    return sortedData.map((record, index) => (
+      <div key={(record['id'] as string) ?? index}>
+        {renderItem(record, visibleColumns)}
       </div>
-    )
-  }
+    ))
+  }, [loading, view, visibleColumns, renderCard, renderListItem, sortedData, t])
 
   function renderSkeletonContent() {
     const rows = Array.from({ length: skeletonRows })
 
     if (view === 'card') {
       return (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className={cardColumns}>
           {rows.map((_, index) => (
-            <div key={index} className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm">
+            <div key={index} className={resultPanel}>
               <Skeleton className="mb-4 h-5 w-2/3" />
               <div className="space-y-3">
                 <Skeleton className="h-4 w-full" />
@@ -513,10 +545,10 @@ export function EasySearchTable<T extends Record<string, unknown>>({
       return (
         <div className="space-y-3">
           {rows.map((_, index) => (
-            <div key={index} className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm">
-              <div className="grid gap-3 md:grid-cols-[minmax(180px,1.2fr)_minmax(0,2fr)] md:items-center">
+            <div key={index} className={resultPanel}>
+              <div className={listColumns}>
                 <Skeleton className="h-5 w-40" />
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <div className={listDetailColumns}>
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-4 w-full" />
@@ -529,176 +561,135 @@ export function EasySearchTable<T extends Record<string, unknown>>({
     }
 
     return (
-      <div className="overflow-x-auto rounded-md border border-[var(--border)]">
-        <Table className="w-full table-auto">
-          <TableHeader>
-            <TableRow>
+      <Table className="w-full table-auto">
+        <TableHeader>
+          <TableRow>
+            {visibleColumns.map((col) => (
+              <TableHead key={col.key} className="h-9 whitespace-nowrap bg-muted px-3" style={{ width: col.width }}>
+                {t(col.headerKey)}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((_, rowIndex) => (
+            <TableRow key={rowIndex}>
               {visibleColumns.map((col) => (
-                <TableHead key={col.key} className="whitespace-nowrap">
-                  {t(col.headerKey)}
-                </TableHead>
+                <TableCell key={col.key} className="px-3">
+                  <Skeleton className="h-4 w-full" />
+                </TableCell>
               ))}
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((_, rowIndex) => (
-              <TableRow key={rowIndex}>
-                {visibleColumns.map((col) => (
-                  <TableCell key={col.key}>
-                    <Skeleton className="h-4 w-full" />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+      </Table>
     )
   }
 
   function renderSortIcon(key: string) {
-    if (!sortState || sortState.key !== key) return <ArrowUpDown className="ml-1 inline size-3.5 opacity-40" />
-    if (sortState.order === 'asc') return <ArrowUp className="ml-1 inline size-3.5" />
-    if (sortState.order === 'desc') return <ArrowDown className="ml-1 inline size-3.5" />
-    return <ArrowUpDown className="ml-1 inline size-3.5 opacity-40" />
-  }
-
-  function renderEmptyState() {
-    return (
-      <div className="min-w-0" data-slot="easy-search-table-empty">
-        {renderEmptyContent ? (
-          renderEmptyContent({ view, searchValues, reset: () => handleReset() })
-        ) : (
-          <Empty className="min-h-48 py-10 md:py-12">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Ghost />
-              </EmptyMedia>
-              <EmptyTitle className="text-base">
-                {t('searchTable.empty')}
-              </EmptyTitle>
-              <EmptyDescription>
-                {t('searchTable.emptyDescription')}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )}
-      </div>
-    )
+    if (!sortState || sortState.key !== key) return <ArrowUpDown className="ms-1 inline size-3.5 opacity-40" />
+    if (sortState.order === 'asc') return <ArrowUp className="ms-1 inline size-3.5 text-(color:--primary)" />
+    if (sortState.order === 'desc') return <ArrowDown className="ms-1 inline size-3.5 text-(color:--primary)" />
+    return <ArrowUpDown className="ms-1 inline size-3.5 opacity-40" />
   }
 
   function renderContent() {
     if (loading) return renderSkeletonContent()
 
-    if (view === 'card') {
-      return (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {sortedData.length === 0 ? (
-            <div className="col-span-full">
-              {renderEmptyState()}
-            </div>
-          ) : (
-            sortedData.map((record, idx) => (
-              <div key={(record['id'] as string) ?? idx}>
-                {renderCard ? renderCard(record, visibleColumns) : renderDefaultCard(record)}
-              </div>
-            ))
-          )}
-        </div>
-      )
-    }
+    const empty = !sortedData.length && (
+      <TableEmptyState
+        render={renderEmptyContent}
+        view={view}
+        searchValues={searchValues}
+        reset={() => handleReset()}
+      />
+    )
 
-    if (view === 'list') {
+    if (view === 'card' || view === 'list') {
       return (
-        <div className="space-y-2">
-          {sortedData.length === 0 ? (
-            renderEmptyState()
-          ) : (
-            sortedData.map((record, idx) => (
-              <div key={(record['id'] as string) ?? idx}>
-                {renderListItem ? renderListItem(record, visibleColumns) : renderDefaultListItem(record)}
-              </div>
-            ))
+        <div className={view === 'card' ? cardColumns : 'space-y-2'}>
+          {sortedData.length ? resultItems : (
+            <div className={view === 'card' ? 'col-span-full' : undefined}>
+              {empty}
+            </div>
           )}
         </div>
       )
     }
 
     return (
-      <div className="overflow-x-auto rounded-md border border-[var(--border)]">
-        <Table className="w-full table-auto">
-          <TableHeader>
-            <TableRow>
-              {visibleColumns.map((col) => {
-                const sticky = stickyStyles.get(col.key)
-                return (
-                  <TableHead
-                    key={col.key}
-                    className={cn('whitespace-nowrap', sticky && 'bg-[var(--card)]', col.sortable && 'cursor-pointer select-none')}
-                    style={{ ...sticky, ...(col.width ? { width: col.width } : undefined) }}
-                    onClick={col.sortable ? () => handleSort(col.key) : undefined}
-                  >
-                    {t(col.headerKey)}
-                    {col.sortable && renderSortIcon(col.key)}
-                  </TableHead>
-                )
-              })}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sortedData.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={Math.max(visibleColumns.length, 1)}
-                  className="p-0"
+      <Table className="w-full table-auto">
+        <TableHeader>
+          <TableRow>
+            {visibleColumns.map((col) => {
+              const sticky = stickyStyles.get(col.key)
+              return (
+                <TableHead
+                  key={col.key}
+                  className="h-9 whitespace-nowrap bg-muted px-3"
+                  style={{ ...sticky, ...(col.width ? { width: col.width } : undefined) }}
+                  aria-sort={col.sortable && sortState?.key === col.key && sortState.order
+                    ? sortState.order === 'asc' ? 'ascending' : 'descending'
+                    : undefined}
                 >
-                  {renderEmptyState()}
-                </TableCell>
-              </TableRow>
-            ) : (
-              sortedData.map((record, idx) => (
-                <TableRow key={(record['id'] as string) ?? idx}>
-                  {visibleColumns.map((col) => {
-                    const sticky = stickyStyles.get(col.key)
-                    return (
-                      <TableCell
-                        key={col.key}
-                        className={cn('whitespace-nowrap', sticky && 'bg-[var(--card)]')}
-                        style={sticky}
-                      >
-                        <div className="truncate" title={String(record[col.key] ?? '')}>
-                          {renderCell(record, col)}
-                        </div>
-                      </TableCell>
-                    )
-                  })}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
+                  {col.sortable ? (
+                    <button type="button" className="easy-interactive flex h-full w-full cursor-pointer select-none items-center rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => handleSort(col.key)}>
+                      {t(col.headerKey)}
+                      {renderSortIcon(col.key)}
+                    </button>
+                  ) : t(col.headerKey)}
+                </TableHead>
+              )
+            })}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sortedData.length === 0 ? (
+            <TableRow>
+              <TableCell
+                colSpan={Math.max(visibleColumns.length, 1)}
+                className="p-0"
+              >
+                {empty}
+              </TableCell>
+            </TableRow>
+          ) : tableRows}
+        </TableBody>
+      </Table>
     )
   }
 
-  return (
-    <div className="min-w-0 space-y-4" data-slot="easy-search-table">
-      <EasySearchForm
-        fields={searchFields}
-        searchMode={searchMode}
-        values={searchValues}
-        onSearch={handleSearch}
-        onReset={handleReset}
-        onValuesChange={setSearchValues}
-        collapseThreshold={searchCollapseThreshold}
-        renderFooter={({ actions }) => (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {toolbarActions}
-              {actions}
-            </div>
+  const startActions = toolbarStart === undefined ? toolbarActions : toolbarStart
+  const hasStart = hasSlotContent(startActions)
+  const hasTools = hasSlotContent(toolbarEnd) || availableViews.length > 1 || showExport || columns.length > 0
 
-            <div className="flex flex-wrap items-center justify-end gap-2">
+  return (
+    <div className="@container/easy-search-table min-w-0 overflow-clip rounded-lg border bg-card text-card-foreground" data-slot="easy-search-table">
+      {searchFields.length > 0 && (
+        <SearchFormLayout
+          tableLayout
+          fields={searchFields}
+          searchMode={searchMode}
+          values={searchValues}
+          appliedValues={exportParams}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          onValuesChange={setSearchValues}
+          collapseThreshold={searchCollapseThreshold}
+        />
+      )}
+      {(hasStart || hasTools) && (
+        <div role="group" aria-label={t('searchTable.toolbar')}
+          className={cn('flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2', searchFields.length > 0 && 'border-t')}
+          data-slot="easy-search-table-toolbar">
+          {hasStart && (
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 empty:hidden" data-slot="easy-search-table-actions">
+              {startActions}
+            </div>
+          )}
+          {hasTools && (
+            <div data-slot="easy-search-table-tools" className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden">
+              {toolbarEnd}
               {availableViews.length > 1 && (
                 <SegmentedControl
                   value={view}
@@ -710,7 +701,7 @@ export function EasySearchTable<T extends Record<string, unknown>>({
                       return (
                         <Tooltip key={item}>
                           <TooltipTrigger render={<span className="inline-flex" />}>
-                            <SegmentedControlItem value={item}>
+                            <SegmentedControlItem value={item} aria-label={t(`searchTable.views.${item}`)}>
                               <Icon className="size-3.5" />
                             </SegmentedControlItem>
                           </TooltipTrigger>
@@ -722,70 +713,67 @@ export function EasySearchTable<T extends Record<string, unknown>>({
                 </SegmentedControl>
               )}
               {showExport && renderExportButton()}
-              <EasyColumnConfig
+              {columns.length > 0 && <EasyColumnConfig
                 columns={orderedColumns}
                 visibleKeys={visibleKeys}
-                onChange={setVisibleKeys}
+                onChange={changeVisibility}
                 onOrderChange={setColumnOrder}
                 onReset={() => {
-                  setColumnOrder(getColumnOrder(columns))
-                  setVisibleKeys(getDefaultVisibleKeys(columns))
+                  setColumnOrder([])
+                  setVisibility(new Map())
                 }}
-              />
+              />}
             </div>
-          </div>
-        )}
-      />
+          )}
+        </div>
+      )}
 
-      <div className="relative">
+      <div data-slot="easy-search-table-results" aria-busy={!!loading}
+        className={cn('relative min-w-0 border-b', (searchFields.length > 0 || hasStart || hasTools) && 'border-t', view !== 'table' && 'bg-muted/30 p-3')}>
         {renderContent()}
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm sm:justify-between">
-        <div className="hidden items-center gap-3 sm:flex">
-          <span className="text-[var(--muted-foreground)]">
-            {t('searchTable.total', { total })}
-          </span>
-          {showPageSizeSelector && (
-            <Select<number>
-              value={internalPageSize}
-              onValueChange={(v) => v != null && handlePageSizeChange(v)}
-              items={Object.fromEntries(pageSizeOptions.map((n) => [n, t('searchTable.pageSize', { size: n })]))}
-            >
-              <SelectTrigger size="sm" className="h-7 w-28" aria-label={t('searchTable.pageSizeLabel')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectPopup>
-                {pageSizeOptions.map((n) => (
-                  <SelectItem key={n} value={n}>
-                    {t('searchTable.pageSize', { size: n })}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          )}
-        </div>
+      <div data-slot="easy-search-table-pagination" className="flex flex-wrap items-center justify-start gap-x-3 gap-y-2 px-3 py-2.5 text-sm text-muted-foreground tabular-nums">
+        <span>{t('searchTable.total', { total })}</span>
+        {showPageSizeSelector && (
+          <Select<number>
+            clearable={false}
+            value={internalPageSize}
+            onValueChange={(v) => v != null && handlePageSizeChange(v)}
+            items={Object.fromEntries(pageSizeOptions.map((n) => [n, t('searchTable.pageSize', { size: n })]))}
+          >
+            <SelectTrigger className="w-auto min-w-0 gap-2 text-foreground" aria-label={t('searchTable.pageSizeLabel')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectPopup>
+              {pageSizeOptions.map((n) => (
+                <SelectItem key={n} value={n}>
+                  {t('searchTable.pageSize', { size: n })}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        )}
+        <span>{t('searchTable.pageInfo', { page, totalPages })}</span>
+        {showPageJumper && (
+          <div className="flex items-center gap-1.5">
+            <span>{t('searchTable.jumpTo')}</span>
+            <Input
+              type="number"
+              aria-label={t('searchTable.jumpToPage')}
+              min={1}
+              max={totalPages}
+              value={jumpPage}
+              onChange={(e) => setJumpPage(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleJumpPage()}
+              onBlur={handleJumpPage}
+              className="w-12 text-foreground"
+              inputClassName="px-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <span>{t('searchTable.page')}</span>
+          </div>
+        )}
         <div className="flex items-center gap-2">
-          <span className="text-[var(--muted-foreground)]">
-            {t('searchTable.pageInfo', { page, totalPages })}
-          </span>
-          {showPageJumper && (
-            <div className="hidden items-center gap-1 sm:flex">
-              <span className="text-[var(--muted-foreground)]">{t('searchTable.jumpTo')}</span>
-              <input
-                type="number"
-                aria-label={t('searchTable.jumpToPage')}
-                min={1}
-                max={totalPages}
-                value={jumpPage}
-                onChange={(e) => setJumpPage(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleJumpPage()}
-                onBlur={handleJumpPage}
-                className="h-7 w-12 rounded-md border border-[var(--border)] bg-transparent px-1.5 text-center text-sm outline-none focus:border-[var(--ring)] focus:ring-1 focus:ring-[var(--ring)]"
-              />
-              <span className="text-[var(--muted-foreground)]">{t('searchTable.page')}</span>
-            </div>
-          )}
           <Button
             variant="outline"
             size="icon"

@@ -2,7 +2,7 @@
 
 import { ClockIcon, XIcon } from "lucide-react";
 import * as React from "react";
-import { useConfig } from "@/components/ui/config-provider";
+import { useResolvedTimeZone } from "@/hooks/use-resolved-time-zone";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { TimezoneSelect, TimeZoneTag } from "@/components/ui/time-zone-select";
@@ -10,24 +10,23 @@ import {
   applyTimeValue,
   findFirstAllowedTime,
   isTimeAllowed,
-  TimePickerPanel,
   type DisabledTime,
   type SelectableRange,
   type TimeConstraintOptions,
-} from "@/components/ui/time-picker-panel";
+} from "./time-picker-utils";
+import { TimePickerPanel } from "./time-picker-panel";
 import { useEasyI18n, useEasyT } from "@/i18n";
 import {
   DEFAULT_TIME_TEMPLATES,
   type DateFormatter,
   resolveFormatter,
-} from "@/lib/format-date";
+} from "../../lib/format-date";
 import {
   calendarDateToZonedDate,
-  normalizeDateTimeZone,
   toZonedCalendarDate,
   type TimeZoneOption,
   type TimestampRangeValue,
-} from "@/lib/date-time-zone";
+} from "../../lib/date-time-zone";
 import { cn } from "@/lib/utils";
 
 type TimePickerBaseProps = {
@@ -65,41 +64,6 @@ export type TimeRangePickerProps = TimePickerBaseProps & {
   defaultTime?: readonly [string | Date, string | Date];
   separator?: React.ReactNode;
 };
-
-function useResolvedTimeZone({
-  timeZone,
-  defaultTimeZone,
-  onTimeZoneChange,
-}: Pick<
-  TimePickerBaseProps,
-  "timeZone" | "defaultTimeZone" | "onTimeZoneChange"
->) {
-  const { timeZone: configTimeZone } = useConfig();
-  const [internalTimeZone, setInternalTimeZone] = React.useState(() =>
-    normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-  );
-
-  React.useEffect(() => {
-    if (timeZone === undefined) {
-      setInternalTimeZone(
-        normalizeDateTimeZone(defaultTimeZone ?? configTimeZone),
-      );
-    }
-  }, [configTimeZone, defaultTimeZone, timeZone]);
-
-  const resolvedTimeZone = normalizeDateTimeZone(timeZone ?? internalTimeZone);
-  const updateTimeZone = React.useCallback(
-    (nextTimeZone: string) => {
-      const normalized = normalizeDateTimeZone(nextTimeZone);
-      if (timeZone === undefined) setInternalTimeZone(normalized);
-      onTimeZoneChange?.(normalized);
-      return normalized;
-    },
-    [onTimeZoneChange, timeZone],
-  );
-
-  return { resolvedTimeZone, updateTimeZone };
-}
 
 function getTimeOfDay(date: Date): number {
   return date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds();

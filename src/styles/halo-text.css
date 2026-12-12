@@ -1,0 +1,33 @@
+/* Keep the unbroken native name for assistive technology. Each visual glyph enters once. */
+.ef-halo-text-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  user-select: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ef-halo-glyph {
+    display: inline-block;
+    animation: ef-halo-label-entry .18s ease-out var(--ef-halo-delay, 0ms) backwards;
+  }
+  .ef-halo-button:is(:disabled, [aria-disabled="true"]) .ef-halo-glyph { animation: none; }
+}
+@keyframes ef-halo-label-entry {
+  from { opacity: .35; transform: translateY(.15em); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .ef-halo-text-source {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: inherit;
+    user-select: auto;
+  }
+  .ef-halo-text-visual { display: none; }
+}

@@ -20,7 +20,7 @@ export const defaultMessages: Record<EasyLocale, LocaleMessages> = {
 };
 
 /** 支持点路径取值，如 actions.search */
-function getByPath(messages: LocaleMessages, key: string): string | undefined {
+export function getByPath(messages: LocaleMessages, key: string): string | undefined {
   const segments = key.split(".");
   let current: string | LocaleMessages | undefined = messages;
   for (const seg of segments) {
@@ -34,7 +34,7 @@ function getByPath(messages: LocaleMessages, key: string): string | undefined {
 }
 
 /** 简易模板替换：{{name}} */
-function interpolate(text: string, params?: Record<string, unknown>): string {
+export function interpolate(text: string, params?: Record<string, unknown>): string {
   if (!params) return text;
   return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_match, name: string) => {
     const v = params[name];
@@ -79,61 +79,28 @@ type I18nContextValue = {
   t: TFunction;
 };
 
-const I18nContext = React.createContext<I18nContextValue | null>(null);
+export const I18nContext = React.createContext<I18nContextValue | null>(null);
 
-export type EasyI18nProviderProps = {
-  locale: EasyLocale;
-  messages?: LocaleMessages;
-  children: React.ReactNode;
+const fallbackContext: I18nContextValue = {
+  locale: "zh-CN",
+  messages: defaultMessages["zh-CN"],
+  t: interpolate,
 };
 
-/** 内部 Provider，由 ConfigProvider 自动包裹 */
-export function EasyI18nProvider({
-  locale,
-  messages,
-  children,
-}: EasyI18nProviderProps): React.ReactElement {
-  const merged = React.useMemo(
-    () => mergeMessages(defaultMessages[locale] ?? defaultMessages["zh-CN"], messages),
-    [locale, messages],
-  );
-
-  const t = React.useCallback<TFunction>(
-    (key, params) => {
-      const text = getByPath(merged, key);
-      // 找不到时返回原 key，便于业务传入 headerKey="姓名" 这类已是中文文案的场景
-      return text == null ? key : interpolate(text, params);
-    },
-    [merged],
-  );
-
-  const value = React.useMemo(
-    () => ({ locale, messages: merged, t }),
-    [locale, merged, t],
-  );
-
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
-}
-
-/** 组件库内部使用的 hook，自动随 ConfigProvider 的 locale 切换 */
-export function useEasyT(): TFunction {
+/** 未挂载 ConfigProvider 时可指定后备语言，默认保留原始 key。 */
+export function useEasyT(fallbackLocale?: EasyLocale): TFunction {
   const ctx = React.useContext(I18nContext);
-  if (!ctx) {
-    // 如果未被 ConfigProvider 包裹，回退为「找不到 key 时返回 key 本身」
-    return (key, params) => interpolate(key, params);
-  }
-  return ctx.t;
+  const fallback = React.useCallback<TFunction>(
+    (key, params) => interpolate(
+      fallbackLocale ? getByPath(defaultMessages[fallbackLocale], key) ?? key : key,
+      params,
+    ),
+    [fallbackLocale],
+  );
+  return ctx?.t ?? fallback;
 }
 
 /** 同上，返回完整 i18n 上下文（含 locale） */
 export function useEasyI18n(): I18nContextValue {
-  const ctx = React.useContext(I18nContext);
-  if (!ctx) {
-    return {
-      locale: "zh-CN",
-      messages: defaultMessages["zh-CN"],
-      t: (key, params) => interpolate(key, params),
-    };
-  }
-  return ctx;
+  return React.useContext(I18nContext) ?? fallbackContext;
 }

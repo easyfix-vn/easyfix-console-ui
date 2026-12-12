@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   Collapsible,
@@ -36,6 +37,27 @@ beforeAll(() => {
 });
 
 describe("Sidebar", () => {
+  it("forwards menu refs to the rendered controls and retains the child ref", () => {
+    const button = createRef<HTMLButtonElement>();
+    const link = createRef<HTMLAnchorElement>();
+    const child = createRef<HTMLAnchorElement>();
+    const { unmount } = render(
+      <>
+        <SidebarMenuButton ref={button}>Menu</SidebarMenuButton>
+        <SidebarMenuSubButton ref={link} asChild>
+          <a ref={child} href="/inbox">Inbox</a>
+        </SidebarMenuSubButton>
+      </>,
+    );
+    expect(button.current).toBe(screen.getByRole("button", { name: "Menu" }));
+    expect(link.current).toBe(screen.getByRole("link", { name: "Inbox" }));
+    expect(child.current).toBe(link.current);
+    unmount();
+    expect(button.current).toBeNull();
+    expect(link.current).toBeNull();
+    expect(child.current).toBeNull();
+  });
+
   it("renders clickable submenu buttons with pointer cursor", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
@@ -67,7 +89,7 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("submenu-icon")).toBeInTheDocument();
     expect(button).toHaveAttribute("data-active", "true");
     expect(button).toHaveClass(
-      "data-[active=true]:[&>svg]:text-sidebar-primary",
+      "data-[active=true]:[&>svg]:text-current",
     );
   });
 
@@ -115,17 +137,17 @@ describe("Sidebar", () => {
     expect(screen.getByText("组件")).toBeInTheDocument();
     expect(screen.getByText("快速开始")).toHaveAttribute("data-active", "true");
     expect(screen.getByText("快速开始")).toHaveClass(
-      "data-[active=true]:bg-sidebar-primary/10",
+      "data-[active=true]:bg-primary/10",
     );
     expect(screen.getByText("快速开始")).toHaveClass(
-      "data-[active=true]:text-sidebar-primary",
+      "data-[active=true]:text-primary",
     );
     expect(screen.getByText("组件")).toHaveAttribute("data-active", "true");
     expect(screen.getByText("组件")).toHaveClass(
-      "data-[active=true]:bg-sidebar-primary/10",
+      "data-[active=true]:bg-primary/10",
     );
     expect(screen.getByText("组件")).toHaveClass(
-      "data-[active=true]:text-sidebar-primary",
+      "data-[active=true]:text-primary",
     );
   });
 

@@ -91,11 +91,9 @@ export const EasyGlobalPhoneInput = React.forwardRef<
     <div className={cn("inline-flex w-full flex-col gap-1", className)}>
       <div
         className={cn(
-          "relative inline-flex w-full items-center rounded-lg border border-input bg-background not-dark:bg-clip-padding text-base text-foreground shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] sm:text-sm dark:bg-input/32",
+          "relative inline-flex w-full items-center rounded-lg border border-input bg-background not-dark:bg-clip-padding text-base text-foreground shadow-(--easy-shadow-surface) ring-ring/24 easy-interactive sm:text-sm dark:bg-input/32",
           !disabled &&
             "has-focus-visible:border-ring has-focus-visible:ring-[3px]",
-          !disabled &&
-            "not-has-focus-visible:before:shadow-[0_1px_--theme(--color-black/4%)] dark:not-has-focus-visible:before:shadow-[0_-1px_--theme(--color-white/6%)]",
           disabled && "opacity-64",
           displayError && "border-destructive/36",
         )}

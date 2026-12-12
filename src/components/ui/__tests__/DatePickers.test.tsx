@@ -18,8 +18,8 @@ function renderWithProvider(children: ReactNode) {
   );
 }
 
-function getFirstInsideDayButton(): HTMLButtonElement {
-  const cell = screen.getAllByRole("gridcell").find((element) => {
+async function getFirstInsideDayButton(): Promise<HTMLButtonElement> {
+  const cell = (await screen.findAllByRole("gridcell")).find((element) => {
     const button = element.querySelector("button");
     return button && !element.hasAttribute("data-outside");
   });
@@ -60,7 +60,7 @@ describe("date pickers", () => {
 
     await user.click(screen.getByRole("button", { name: /2026-07-10/ }));
     await user.click(
-      screen.getByRole("button", { name: /2026年7月11日 星期六/ }),
+      await screen.findByRole("button", { name: /2026年7月11日 星期六/ }),
     );
 
     expect(onChange).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("date pickers", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "选择月份" }));
-    await user.click(screen.getByRole("gridcell", { name: "8月" }));
+    await user.click(await screen.findByRole("gridcell", { name: "8月" }));
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0][0].toISOString()).toBe(
@@ -116,7 +116,7 @@ describe("date pickers", () => {
 
     await user.click(screen.getByRole("button", { name: /2026-07-10 08:30/ }));
     await user.click(
-      screen.getByRole("button", { name: /2026年7月12日 星期日/ }),
+      await screen.findByRole("button", { name: /2026年7月12日 星期日/ }),
     );
 
     expect(onChange).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ describe("date pickers", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "选择日期和时间" }));
-    await user.click(getFirstInsideDayButton());
+    await user.click(await getFirstInsideDayButton());
 
     expect(screen.getByRole("combobox", { name: "小时" })).toHaveTextContent(
       "09",
@@ -171,7 +171,7 @@ describe("date pickers", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "选择日期范围" }));
-    const dayButton = getFirstInsideDayButton();
+    const dayButton = await getFirstInsideDayButton();
     await user.click(dayButton);
 
     const confirmButton = screen.getByRole("button", { name: "确定" });
@@ -208,7 +208,7 @@ describe("date pickers", () => {
     await user.click(
       screen.getByRole("button", { name: "选择日期时间范围" }),
     );
-    const dayButton = getFirstInsideDayButton();
+    const dayButton = await getFirstInsideDayButton();
     await user.click(dayButton);
     expect(screen.getByRole("button", { name: "确定" })).toBeDisabled();
 

@@ -1,25 +1,31 @@
 "use client";
 
+import { HaloEffect } from "../Halo/HaloSurface";
 import { Toast } from "@base-ui/react/toast";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
+  BellIcon,
+  XIcon,
   InfoIcon,
-  LoaderCircleIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { useMemo } from "react";
 import type React from "react";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
+import { useEasyT } from "@/i18n";
+import { Spinner } from "./spinner";
+import { buttonVariants } from "./button-variants";
+import { anchoredToastManager, rawToastManager, type ToastMessageType, type ToastPosition } from "./toast-manager";
 
 const TOAST_ICONS = {
   error: CircleAlertIcon,
+  halo: BellIcon,
   info: InfoIcon,
-  loading: LoaderCircleIcon,
+  loading: Spinner,
   success: CircleCheckIcon,
   warning: TriangleAlertIcon,
-} as const;
+} as const satisfies Record<ToastMessageType, React.ElementType>;
 
 type SwipeDirection = "up" | "down" | "left" | "right";
 
@@ -70,8 +76,10 @@ function toastIconClass(type: string | undefined): string {
       return "text-warning";
     case "info":
       return "text-info";
+    case "halo":
+      return "text-(color:--primary)";
     case "loading":
-      return "animate-spin text-muted-foreground";
+      return "text-muted-foreground";
     default:
       return "";
   }
@@ -80,13 +88,13 @@ function toastIconClass(type: string | undefined): string {
 function toastTitleClass(type: string | undefined): string {
   switch (type) {
     case "success":
-      return "text-success";
+      return "text-success-foreground";
     case "error":
-      return "text-destructive";
+      return "text-destructive-foreground dark:text-destructive";
     case "warning":
-      return "text-warning";
+      return "text-warning-foreground";
     case "info":
-      return "text-info";
+      return "text-info-foreground";
     case "loading":
       return "text-muted-foreground";
     default:
@@ -94,9 +102,13 @@ function toastTitleClass(type: string | undefined): string {
   }
 }
 
-function toastDescriptionClass(type: string | undefined): string {
-  if (!type || !(type in TOAST_ICONS)) return "text-muted-foreground";
-  return "text-muted-foreground";
+function ToastDismiss({ halo }: { halo: boolean }) {
+  const t = useEasyT("zh-CN");
+  return <Toast.Close
+    aria-label={t("actions.close")}
+    className={cn(buttonVariants({ size: "icon-xs", variant: "ghost" }), "ms-auto self-start")}
+    data-slot={halo ? "halo-toast-close" : "toast-close"}
+  ><XIcon aria-hidden="true" /></Toast.Close>;
 }
 
 function Toasts({
@@ -107,6 +119,7 @@ function Toasts({
   portalProps?: React.ComponentProps<typeof Toast.Portal>;
 }): React.ReactElement {
   const { toasts } = Toast.useToastManager();
+  const t = useEasyT("en-US");
 
   const grouped = useMemo(() => {
     const map = new Map<ToastPosition, typeof toasts>();
@@ -138,6 +151,7 @@ function Toasts({
                 "data-[position*=right]:right-(--toast-inset)",
                 "data-[position*=center]:left-1/2 data-[position*=center]:-translate-x-1/2",
               )}
+              aria-label={t("toast.notifications")}
               data-position={position}
               data-slot="toast-viewport"
             >
@@ -150,7 +164,7 @@ function Toasts({
                   <Toast.Root
                     key={toast.id}
                     className={cn(
-                      "absolute z-[calc(9999-var(--toast-index))] h-(--toast-calc-height) w-full select-none rounded-lg border border-border bg-card not-dark:bg-clip-padding text-card-foreground shadow-lg/5 [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-expanded:bg-card dark:data-expanded:bg-card dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+                      "absolute z-[calc(9999-var(--toast-index))] h-(--toast-calc-height) w-full select-none rounded-lg border border-border bg-card not-dark:bg-clip-padding text-card-foreground shadow-(--easy-shadow-popup) [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s] motion-reduce:transition-none data-expanded:bg-card dark:data-expanded:bg-card",
                       "data-[position*=right]:right-0 data-[position*=right]:left-auto",
                       "data-[position*=left]:right-auto data-[position*=left]:left-0",
                       "data-[position*=center]:right-0 data-[position*=center]:left-0",
@@ -179,30 +193,33 @@ function Toasts({
                       "data-expanded:data-ending-style:data-[swipe-direction=right]:transform-[translateX(calc(var(--toast-swipe-movement-x)+100%+var(--toast-inset)))_translateY(var(--toast-calc-offset-y))]",
                       "data-expanded:data-ending-style:data-[swipe-direction=up]:transform-[translateY(calc(var(--toast-swipe-movement-y)-100%-var(--toast-inset)))]",
                       "data-expanded:data-ending-style:data-[swipe-direction=down]:transform-[translateY(calc(var(--toast-swipe-movement-y)+100%+var(--toast-inset)))]",
+                      toast.type === "halo" && "ef-halo ef-halo-toast ef-halo-frosted",
                       upsertReplayClassName(toast),
                     )}
+                    data-slot="toast-popup"
                     data-position={position}
                     swipeDirection={swipeDirection}
                     toast={toast}
                   >
-                    <Toast.Content className="pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm transition-opacity duration-250 data-behind:not-data-expanded:pointer-events-none data-behind:opacity-0 data-expanded:opacity-100">
-                      <div className="flex gap-2">
+                    {toast.type === "halo" && <HaloEffect trail />}
+                    <Toast.Content className="pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm transition-opacity duration-250 motion-reduce:transition-none data-behind:not-data-expanded:pointer-events-none data-behind:opacity-0 data-expanded:opacity-100">
+                      <div className="flex min-w-0 flex-1 gap-2">
                         {Icon && (
                           <div
-                            className="[&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+                            className="shrink-0 [&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
                             data-slot="toast-icon"
                           >
-                            <Icon className={toastIconClass(toast.type)} />
+                            <Icon aria-hidden="true" className={toastIconClass(toast.type)} />
                           </div>
                         )}
 
-                        <div className="flex flex-col gap-0.5">
+                        <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
                           <Toast.Title
                             className={cn("font-medium", toastTitleClass(toast.type))}
                             data-slot="toast-title"
                           />
                           <Toast.Description
-                            className={toastDescriptionClass(toast.type)}
+                            className="text-muted-foreground"
                             data-slot="toast-description"
                           />
                         </div>
@@ -215,6 +232,7 @@ function Toasts({
                           {toast.actionProps.children}
                         </Toast.Action>
                       )}
+                      <ToastDismiss halo={toast.type === "halo"} />
                     </Toast.Content>
                   </Toast.Root>
                 );
@@ -233,11 +251,13 @@ function AnchoredToasts({
   portalProps?: React.ComponentProps<typeof Toast.Portal>;
 }): React.ReactElement {
   const { toasts } = Toast.useToastManager();
+  const t = useEasyT("en-US");
 
   return (
     <Toast.Portal data-slot="toast-portal-anchored" {...portalProps}>
       <Toast.Viewport
         className="outline-none"
+        aria-label={t("toast.notifications")}
         data-slot="toast-viewport-anchored"
       >
         {toasts.map((toast) => {
@@ -262,15 +282,15 @@ function AnchoredToasts({
             >
               <Toast.Root
                 className={cn(
-                  "relative text-balance border border-border bg-card not-dark:bg-clip-padding text-card-foreground text-xs transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-                  tooltipStyle
-                    ? "rounded-md shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]"
-                    : "rounded-lg shadow-lg/5 before:rounded-[calc(var(--radius-lg)-1px)]",
+                  "relative text-balance border border-border bg-card not-dark:bg-clip-padding text-card-foreground text-xs transition-[scale,opacity] motion-reduce:transition-none data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
+                  "rounded-lg shadow-(--easy-shadow-popup)",
+                  toast.type === "halo" && "ef-halo ef-halo-toast ef-halo-frosted",
                   upsertReplayClassName(toast),
                 )}
                 data-slot="toast-popup"
                 toast={toast}
               >
+                {toast.type === "halo" && <HaloEffect trail />}
                 {tooltipStyle ? (
                   <Toast.Content className="pointer-events-auto px-2 py-1">
                     <Toast.Title
@@ -280,23 +300,23 @@ function AnchoredToasts({
                   </Toast.Content>
                 ) : (
                   <Toast.Content className="pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm">
-                    <div className="flex gap-2">
+                    <div className="flex min-w-0 flex-1 gap-2">
                       {Icon && (
                         <div
-                          className="[&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+                          className="shrink-0 [&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
                           data-slot="toast-icon"
                         >
-                          <Icon className={toastIconClass(toast.type)} />
+                          <Icon aria-hidden="true" className={toastIconClass(toast.type)} />
                         </div>
                       )}
 
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
                         <Toast.Title
                           className={cn("font-medium", toastTitleClass(toast.type))}
                           data-slot="toast-title"
                         />
                         <Toast.Description
-                          className={toastDescriptionClass(toast.type)}
+                          className="text-muted-foreground"
                           data-slot="toast-description"
                         />
                       </div>
@@ -309,6 +329,7 @@ function AnchoredToasts({
                         {toast.actionProps.children}
                       </Toast.Action>
                     )}
+                    <ToastDismiss halo={toast.type === "halo"} />
                   </Toast.Content>
                 )}
               </Toast.Root>
@@ -319,47 +340,6 @@ function AnchoredToasts({
     </Toast.Portal>
   );
 }
-
-const _rawToastManager = Toast.createToastManager();
-
-type RawToastManager = typeof _rawToastManager;
-type RawAddOptions = Parameters<RawToastManager["add"]>[0];
-
-export type ToastAddOptions = RawAddOptions & {
-  position?: ToastPosition;
-};
-
-export const toastManager: Omit<RawToastManager, "add"> & {
-  add(options: ToastAddOptions): ReturnType<RawToastManager["add"]>;
-} = Object.create(_rawToastManager, {
-  add: {
-    value(options: ToastAddOptions) {
-      const { position, ...rest } = options;
-      const existingData =
-        typeof rest.data === "object" && rest.data !== null
-          ? (rest.data as Record<string, unknown>)
-          : {};
-      return _rawToastManager.add({
-        ...rest,
-        data: { ...existingData, position },
-      });
-    },
-    writable: true,
-    configurable: true,
-    enumerable: true,
-  },
-});
-
-export const anchoredToastManager: ReturnType<typeof Toast.createToastManager> =
-  Toast.createToastManager();
-
-export type ToastPosition =
-  | "top-left"
-  | "top-center"
-  | "top-right"
-  | "bottom-left"
-  | "bottom-center"
-  | "bottom-right";
 
 export interface ToastProviderProps extends Toast.Provider.Props {
   position?: ToastPosition;
@@ -373,7 +353,7 @@ export function ToastProvider({
   ...props
 }: ToastProviderProps): React.ReactElement {
   return (
-    <Toast.Provider toastManager={_rawToastManager} {...props}>
+    <Toast.Provider toastManager={rawToastManager} {...props}>
       {children}
       <Toasts portalProps={portalProps} position={position} />
     </Toast.Provider>

@@ -10,7 +10,7 @@ import * as React from "react";
 import type { DateRange } from "react-day-picker";
 import { useEasyI18n, useEasyT } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { Calendar } from "@/components/ui/calendar";
+import { Calendar } from "./calendar";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export type DatePickerType = "date" | "month" | "year";
@@ -117,7 +117,7 @@ function IconButton({
     <button
       aria-label={label}
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 sm:size-7",
+        "inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-40 sm:size-7",
         className,
       )}
       disabled={disabled}
@@ -396,7 +396,7 @@ export function DatePickerPanel({
                 ) : (
                   <>
                     <button
-                      className="shrink-0 whitespace-nowrap rounded-md px-1 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                      className="shrink-0 whitespace-nowrap rounded-md px-1 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
                       onClick={() => updatePanelView(panelIndex, "year")}
                       type="button"
                     >
@@ -404,7 +404,7 @@ export function DatePickerPanel({
                     </button>
                     {view === "date" && (
                       <button
-                        className="shrink-0 whitespace-nowrap rounded-md px-1 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                        className="shrink-0 whitespace-nowrap rounded-md px-1 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
                         onClick={() => updatePanelView(panelIndex, "month")}
                         type="button"
                       >
@@ -553,7 +553,7 @@ export function DatePickerPanel({
                     <button
                       aria-selected={selected}
                       className={cn(
-                        "h-10 rounded-lg px-1 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:text-muted-foreground/50",
+                        "h-10 rounded-lg px-1 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:text-muted-foreground/50",
                         selected &&
                           "bg-primary text-primary-foreground hover:bg-primary",
                       )}
@@ -587,7 +587,7 @@ export function DatePickerPanel({
                     <button
                       aria-selected={selected}
                       className={cn(
-                        "h-10 rounded-lg px-1 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:text-muted-foreground/50",
+                        "h-10 rounded-lg px-1 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:text-muted-foreground/50",
                         selected &&
                           "bg-primary text-primary-foreground hover:bg-primary",
                       )}

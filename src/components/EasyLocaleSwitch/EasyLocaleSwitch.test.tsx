@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { EasyLocaleSwitch, defaultEasyLocales } from "./EasyLocaleSwitch";
+import { EasyLocaleSwitch, defaultEasyLocales } from "./index";
 
 describe("EasyLocaleSwitch", () => {
   it("渲染默认的3个语言选项", () => {
@@ -93,6 +93,19 @@ describe("EasyLocaleSwitch", () => {
     expect(screen.getByRole("button", { pressed: true })).toHaveTextContent(
       "中文",
     );
+  });
+
+  it.each(["default", "pill"] as const)("uses custom flag sources in %s mode", variant => {
+    const { container } = render(<EasyLocaleSwitch variant={variant} value="vi" onChange={vi.fn()}
+      locales={[{ locale: "vi", label: "VI", flag: "vn", flagSrc: "/custom.svg" }]} />);
+    expect(container.querySelector("img")).toHaveAttribute("src", "/custom.svg");
+  });
+
+  it("隐藏文字时仍能通过语言名识别按钮", () => {
+    render(<EasyLocaleSwitch variant="default" value="zh-CN" onChange={vi.fn()} showLabel={false} />);
+    for (const locale of defaultEasyLocales) {
+      expect(screen.getByRole("button", { name: locale.label }).textContent).toBe("");
+    }
   });
 
   it("showLabel 为 false 时不显示标签文字", () => {

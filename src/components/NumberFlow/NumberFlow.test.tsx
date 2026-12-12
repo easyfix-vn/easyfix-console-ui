@@ -1,8 +1,24 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { NumberFlow } from "./NumberFlow";
+import { NumberFlow, NumberFlowGroup, type NumberFlowTrend } from "./NumberFlow";
 
 describe("NumberFlow", () => {
+  it("keeps the last trend on unchanged values and honors a custom trend", () => {
+    const metric = (value: number, trend?: NumberFlowTrend) => (
+      <NumberFlowGroup>
+        <NumberFlow animated={false} value={value} trend={trend} />
+      </NumberFlowGroup>
+    );
+    const { rerender } = render(metric(5));
+    expect(screen.getByLabelText("5")).toHaveAttribute("data-trend", "none");
+    rerender(metric(3));
+    expect(screen.getByLabelText("3")).toHaveAttribute("data-trend", "down");
+    rerender(metric(3, 1));
+    expect(screen.getByLabelText("3")).toHaveAttribute("data-trend", "down");
+    rerender(metric(1, (old, next) => old - next));
+    expect(screen.getByLabelText("1")).toHaveAttribute("data-trend", "up");
+  });
+
   it("formats values with Intl options", () => {
     render(
       <NumberFlow

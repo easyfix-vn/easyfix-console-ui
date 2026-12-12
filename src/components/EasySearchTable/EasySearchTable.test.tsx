@@ -11,13 +11,7 @@ import {
 } from "./EasySearchTable";
 import { EasyI18nProvider } from "@/i18n";
 
-let containerWidth = 390;
-let resizeFormContainers: Array<(width: number) => void> = [];
-
-function setContainerWidth(width: number) {
-  containerWidth = width;
-  act(() => resizeFormContainers.forEach((resize) => resize(width)));
-}
+const observeForm = vi.fn();
 
 function setViewportWidth(width: number) {
   Object.defineProperty(window, "matchMedia", {
@@ -84,18 +78,9 @@ describe("EasySearchTable", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setViewportWidth(390);
-    containerWidth = 390;
-    resizeFormContainers = [];
     vi.stubGlobal("ResizeObserver", class {
-      constructor(private callback: ResizeObserverCallback) {}
       observe(target: Element) {
-        if (target.getAttribute("data-slot") !== "easy-search-form-root") return;
-        const resize = (width: number) => this.callback(
-          [{ target, contentRect: { width } } as ResizeObserverEntry],
-          this as unknown as ResizeObserver,
-        );
-        resizeFormContainers.push(resize);
-        resize(containerWidth);
+        if (target.getAttribute("data-slot") === "easy-search-form-root") observeForm(target);
       }
       unobserve() {}
       disconnect() {}
@@ -137,12 +122,82 @@ describe("EasySearchTable", () => {
     expect(screen.queryByText("Alice")).not.toBeInTheDocument();
   });
 
-  it("renders add button when onAdd provided", () => {
+  it("renders a custom action through toolbarActions", async () => {
+    const user = userEvent.setup();
     const onAdd = vi.fn();
-    render(<EasySearchTable {...defaultProps} onAdd={onAdd} />);
-    const addBtns = screen.getAllByRole("button");
-    const addBtn = addBtns.find((btn) => btn.querySelector("svg"));
-    expect(addBtn).toBeDefined();
+    render(<EasySearchTable {...defaultProps} toolbarActions={<button onClick={onAdd}>Add</button>} />);
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(onAdd).toHaveBeenCalledOnce();
+  });
+
+  it("does not rerender cells on search drafts or page jump input, but refreshes updated rows", () => {
+    const renderName = vi.fn((value: unknown) => String(value));
+    const defs = [{ key: "name", headerKey: "Name", render: renderName }];
+    const table = (data: MockRecord[]) => (
+      <EasyI18nProvider locale="en-US">
+        <EasySearchTable {...defaultProps} columns={defs} data={data} searchMode="manual" />
+      </EasyI18nProvider>
+    );
+    const { rerender } = render(table(mockData));
+    expect(renderName).toHaveBeenCalledTimes(mockData.length);
+    fireEvent.change(screen.getByPlaceholderText("Search name"), { target: { value: "Ali" } });
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "2" } });
+    expect(renderName).toHaveBeenCalledTimes(mockData.length);
+    rerender(table([{ ...mockData[0], name: "Alicia" }]));
+    expect(screen.getByRole("cell", { name: "Alicia" })).toBeInTheDocument();
+    expect(renderName).toHaveBeenCalledTimes(mockData.length + 1);
+  });
+
+  it.each(["card", "list"] as const)("does not rerender %s items on drafts or jump input", (view) => {
+    const renderItem = vi.fn((record: MockRecord) => record.name);
+    const table = (data: MockRecord[]) => (
+      <EasySearchTable
+        {...defaultProps}
+        data={data}
+        defaultView={view}
+        searchMode="manual"
+        renderCard={renderItem}
+        renderListItem={renderItem}
+      />
+    );
+    const { rerender } = render(table(mockData));
+    expect(renderItem).toHaveBeenCalledTimes(mockData.length);
+    fireEvent.change(screen.getByPlaceholderText("Search name"), { target: { value: "Ali" } });
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "2" } });
+    expect(renderItem).toHaveBeenCalledTimes(mockData.length);
+
+    rerender(table([{ ...mockData[0], name: "Alicia" }]));
+    expect(screen.getByText("Alicia")).toBeInTheDocument();
+    expect(renderItem).toHaveBeenCalledTimes(mockData.length + 1);
+  });
+
+  it("refreshes the default card labels on locale changes", () => {
+    const defs = [columns[0], { ...columns[1], headerKey: "actions.search" }];
+    const table = (locale: "zh-CN" | "en-US") => (
+      <EasyI18nProvider locale={locale}>
+        <EasySearchTable {...defaultProps} columns={defs} searchFields={[]} views={["card"]} />
+      </EasyI18nProvider>
+    );
+    const { rerender } = render(table("en-US"));
+    expect(screen.getAllByText("Search")).toHaveLength(mockData.length);
+    rerender(table("zh-CN"));
+    expect(screen.getAllByText("搜索")).toHaveLength(mockData.length);
+  });
+
+  it("supports sorting by keyboard and reports the active sort direction", async () => {
+    const user = userEvent.setup();
+    const onSort = vi.fn();
+    render(<EasySearchTable {...defaultProps} columns={[{ key: "name", headerKey: "Name", sortable: true }]} onSort={onSort} />);
+    const header = screen.getByRole("columnheader", { name: "Name" });
+    within(header).getByRole("button").focus();
+    await user.keyboard("{Enter}");
+    expect(header).toHaveAttribute("aria-sort", "ascending");
+    await user.keyboard(" ");
+    expect(header).toHaveAttribute("aria-sort", "descending");
+    expect(screen.getAllByRole("cell")[0]).toHaveTextContent("Charlie");
+    await user.keyboard("{Enter}");
+    expect(header).not.toHaveAttribute("aria-sort");
+    expect(onSort).toHaveBeenLastCalledWith({ key: "name", order: null });
   });
 
   it("renders export button when showExport is true", () => {
@@ -288,6 +343,7 @@ describe("EasySearchTable", () => {
     renderWithI18n(<EasySearchTable {...defaultProps} onSearch={onSearch} />);
 
     const input = screen.getByPlaceholderText("Search name");
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
     await user.type(input, "Alice");
 
     await user.click(screen.getByRole("button", { name: "Clear" }));
@@ -362,7 +418,7 @@ describe("EasySearchTable", () => {
 
     await user.click(screen.getByText("Select status"));
     await user.click(await screen.findByRole("option", { name: "Active" }));
-    await user.click(within(searchForm!).getByRole("button", { name: "清空" }));
+    await user.click(within(searchForm!).getByRole("button", { name: "Clear" }));
 
     expect(onSearch).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 1, pageSize: 10, status: "" }),
@@ -491,24 +547,35 @@ describe("EasySearchTable", () => {
     );
   });
 
-  it("renders one mobile search action group beside toolbarActions", () => {
-    render(
-      <EasySearchTable
-        {...defaultProps}
-        toolbarActions={<button type="button">Toolbar action</button>}
-      />,
+  it("keeps query commands in the form and tabs through result actions in visual order", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithI18n(
+      <EasySearchTable {...defaultProps} toolbarStart={<button>Create</button>}
+        toolbarEnd={<button>Refresh</button>} toolbarActions={<button>Old create</button>} />,
     );
+    const form = container.querySelector('[data-slot="easy-search-form-root"]')!;
+    const toolbar = screen.getByRole("group", { name: "Table actions" });
+    expect(form.nextElementSibling).toBe(toolbar);
+    expect(toolbar.nextElementSibling).toHaveAttribute("data-slot", "easy-search-table-results");
+    expect(screen.queryByRole("button", { name: "Old create" })).toBeNull();
+    const reset = screen.getByRole("button", { name: "Reset" });
+    expect(form).toContainElement(reset);
+    reset.focus();
+    for (const name of ["Create", "Refresh", "Export", "Columns"]) {
+      await user.tab();
+      expect(within(toolbar).getByRole("button", { name })).toHaveFocus();
+    }
+    expect(container.querySelectorAll('[data-slot="easy-search-form-actions"]')).toHaveLength(1);
+  });
 
-    const toolbarAction = screen.getByRole("button", { name: "Toolbar action" });
-    const toolbarGroup = toolbarAction.parentElement;
-
-    expect(toolbarGroup).toHaveClass("items-center", "gap-2");
-    expect(
-      toolbarGroup?.querySelector('[data-slot="easy-search-form-actions"]'),
-    ).toBeInTheDocument();
-    expect(
-      document.querySelectorAll('[data-slot="easy-search-form-actions"]'),
-    ).toHaveLength(1);
+  it("omits an empty filter row and an empty action group", () => {
+    const { container } = renderWithI18n(
+      <EasySearchTable {...defaultProps} columns={[]} searchFields={[]} views={["table"]}
+        showExport={false} toolbarStart={<>{false}</>} toolbarEnd={[null, false]} />,
+    );
+    expect(container.querySelector('[data-slot="easy-search-form-root"]')).toBeNull();
+    expect(screen.queryByRole("group", { name: "Table actions" })).toBeNull();
+    expect(container.querySelector('[data-slot="easy-search-table-results"]')).toBeInTheDocument();
   });
 
   it("renders search before reset in the action group", () => {
@@ -526,57 +593,21 @@ describe("EasySearchTable", () => {
     expect(commandButtons.every((button) => button.querySelector("svg"))).toBe(true);
   });
 
-  it("keeps actions in a third grid cell when fewer than three fields are visible", () => {
-    setContainerWidth(1024);
-    const twoFields: SearchFieldDef[] = [
-      ...searchFields,
-      { key: "status", labelKey: "Status", type: "input" },
-    ];
-
-    render(<EasySearchTable {...defaultProps} searchFields={twoFields} />);
-
-    const actions = document.querySelector('[data-slot="easy-search-form-actions"]');
-    expect(actions?.parentElement).toHaveAttribute("data-slot", "easy-search-form");
-    expect(actions).toHaveClass("justify-end");
-    expect(actions).not.toHaveClass("justify-start");
-    expect(document.querySelectorAll('[data-slot="easy-search-form-actions"]')).toHaveLength(1);
+  it.each([1, 2, 3])("allows %i filters to share a row with query actions without measuring the grid", (count) => {
+    const fields: SearchFieldDef[] = Array.from({ length: count }, (_, index) => ({
+      key: String(index), labelKey: "Field " + index, type: "input",
+    }));
+    const { container } = renderWithI18n(<EasySearchTable {...defaultProps} searchFields={fields} />);
+    const row = container.querySelector('[data-slot="easy-search-form-root"]')!;
+    const grid = row.querySelector('[data-slot="easy-search-form"]');
+    expect(grid).toHaveClass("easy-search-form-table-grid");
+    expect(row.querySelectorAll('[data-slot="easy-search-field"]')).toHaveLength(count);
+    expect(grid?.lastElementChild).toBe(row.querySelector('[data-slot="easy-search-form-actions"]'));
+    expect(row.querySelector('[data-slot="easy-search-table-tools"]')).toBeNull();
+    expect(observeForm).not.toHaveBeenCalled();
   });
 
-  it("left aligns inline actions when their cell is not the last column", () => {
-    setContainerWidth(1024);
-
-    render(<EasySearchTable {...defaultProps} />);
-
-    const actions = document.querySelector('[data-slot="easy-search-form-actions"]');
-    expect(actions?.parentElement).toHaveAttribute("data-slot", "easy-search-form");
-    expect(actions).toHaveClass("justify-start");
-    expect(actions).not.toHaveClass("justify-end");
-  });
-
-  it("moves actions to the toolbar when fields fill the responsive row", () => {
-    setContainerWidth(800);
-    const twoFields: SearchFieldDef[] = [
-      ...searchFields,
-      { key: "status", labelKey: "Status", type: "input" },
-    ];
-
-    render(
-      <EasySearchTable
-        {...defaultProps}
-        searchFields={twoFields}
-        toolbarActions={<button type="button">Toolbar action</button>}
-      />,
-    );
-
-    const toolbarAction = screen.getByRole("button", { name: "Toolbar action" });
-    expect(
-      toolbarAction.parentElement?.querySelector('[data-slot="easy-search-form-actions"]'),
-    ).toBeInTheDocument();
-    expect(document.querySelectorAll('[data-slot="easy-search-form-actions"]')).toHaveLength(1);
-  });
-
-  it("collapses after five fields by default and recalculates action placement", async () => {
-    setContainerWidth(1024);
+  it("collapses after five fields by default and preserves the action group on expansion", async () => {
     const user = userEvent.setup();
     const sixFields: SearchFieldDef[] = Array.from({ length: 6 }, (_, index) => ({
       key: `field${index + 1}`,
@@ -594,52 +625,73 @@ describe("EasySearchTable", () => {
     expect(document.querySelectorAll('[data-slot="easy-search-form-actions"]')).toHaveLength(1);
   });
 
-  it("updates action placement as its container resizes independently of the viewport", () => {
-    setViewportWidth(1440);
-    setContainerWidth(480);
-    render(
-      <EasySearchTable
-        {...defaultProps}
-        toolbarActions={<button type="button">Toolbar action</button>}
-      />,
-    );
-    const toolbar = screen.getByRole("button", { name: "Toolbar action" }).parentElement;
-    expect(toolbar?.querySelector('[data-slot="easy-search-form-actions"]')).toBeInTheDocument();
-
-    setContainerWidth(640);
-    let actions = document.querySelector('[data-slot="easy-search-form-actions"]');
-    expect(actions?.parentElement).toHaveAttribute("data-slot", "easy-search-form");
-    expect(actions).toHaveClass("justify-end");
-
-    setContainerWidth(1024);
-    actions = document.querySelector('[data-slot="easy-search-form-actions"]');
-    expect(actions?.parentElement).toHaveAttribute("data-slot", "easy-search-form");
-    expect(actions).toHaveClass("justify-start");
-
-    setContainerWidth(320);
-    expect(toolbar?.querySelector('[data-slot="easy-search-form-actions"]')).toBeInTheDocument();
-    expect(document.querySelectorAll('[data-slot="easy-search-form-actions"]')).toHaveLength(1);
+  it("reports hidden filters using the same submitted snapshot as pagination", async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    renderWithI18n(<EasySearchTable {...defaultProps} total={30} searchMode="manual"
+      searchFields={[...searchFields, { key: "region", labelKey: "Region", type: "input" }]}
+      searchCollapseThreshold={1} searchThrottleMs={0} onSearch={onSearch} />);
+    await user.click(screen.getByRole("button", { name: "Expand" }));
+    await user.type(screen.getByRole("textbox", { name: "Region" }), "North");
+    await user.click(screen.getByRole("button", { name: "Collapse" }));
+    const expand = screen.getByRole("button", { name: "Expand" });
+    expect(expand).toHaveAccessibleDescription("Unsubmitted hidden changes: 1");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(onSearch).toHaveBeenLastCalledWith({ page: 2, pageSize: 10 });
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(expand).toHaveAccessibleDescription("Hidden active filters: 1");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(onSearch).toHaveBeenLastCalledWith({ region: "North", page: 2, pageSize: 10 });
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(expand).not.toHaveAttribute("aria-describedby");
   });
 
-  it("accounts for spanning fields wrapping rows when placing actions", () => {
-    setContainerWidth(1024);
-    render(
-      <EasySearchTable
-        {...defaultProps}
-        searchFields={[
-          { key: "name", labelKey: "Name", type: "input", colSpan: 2 },
-          { key: "status", labelKey: "Status", type: "input", colSpan: 2 },
-        ]}
-      />,
+  it("keeps focus and a single action group when filters and available width change", () => {
+    const table = (width: number, count: number) => (
+      <EasyI18nProvider locale="en-US">
+        <div style={{ width }}>
+          <EasySearchTable {...defaultProps} searchFields={Array.from({ length: count }, (_, index) => ({
+            ...searchFields[0], key: String(index),
+          }))} />
+        </div>
+      </EasyI18nProvider>
     );
+    const { container, rerender } = render(table(1440, 3));
+    const search = screen.getByRole("button", { name: "Search" });
+    search.focus();
+    for (const [width, count] of [[480, 1], [640, 2], [1024, 3], [320, 6]]) {
+      rerender(table(width, count));
+      expect(search).toHaveFocus();
+      expect(container.querySelectorAll('[data-slot="easy-search-form-actions"]')).toHaveLength(1);
+    }
+  });
 
-    const actions = document.querySelector('[data-slot="easy-search-form-actions"]');
-    expect(actions?.parentElement).toHaveAttribute("data-slot", "easy-search-form");
-    expect(actions).toHaveClass("justify-end");
+  it("limits field spans to available grid columns", () => {
+    const { container } = render(<EasySearchTable {...defaultProps}
+      searchFields={[{ key: "date", labelKey: "Date", type: "dateRange", colSpan: 3 }]} />);
+    const field = container.querySelector('[data-slot="easy-search-field"]')!;
+    expect(field).toHaveStyle({ "--easy-search-span-two": "2", "--easy-search-span-three": "3" });
+    expect(field.parentElement).toHaveClass("easy-search-form-table-grid");
+  });
 
-    setContainerWidth(640);
-    expect(document.querySelector('[data-slot="easy-search-form-actions"]')?.parentElement)
-      .not.toHaveAttribute("data-slot", "easy-search-form");
+  it("restores a saved query on mount and resets to the original field defaults", async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    const table = (name: string) => (
+      <EasyI18nProvider locale="en-US">
+        <EasySearchTable {...defaultProps} searchFields={[{ ...searchFields[0], defaultValue: name }]}
+          total={90} page={2} pageSize={20} onSearch={onSearch} searchThrottleMs={0} />
+      </EasyI18nProvider>
+    );
+    const { rerender } = render(table("Alice"));
+    rerender(table(""));
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Alice");
+    expect(onSearch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(onSearch).toHaveBeenLastCalledWith({ name: "Alice", page: 3, pageSize: 20 });
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(onSearch).toHaveBeenLastCalledWith({ name: "", page: 1, pageSize: 20 });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
   });
 
   it("initializes custom search fields with a controlled null value", () => {
@@ -675,20 +727,27 @@ describe("EasySearchTable", () => {
       />,
     );
 
-    const dateTrigger = screen.getByRole("button", { name: /pick date range/i });
+    const dateTrigger = screen.getByRole("button", { name: "Date" });
+    expect(dateTrigger).toHaveAccessibleDescription("Pick date range");
     expect(dateTrigger).toHaveClass("min-w-0", "max-w-full", "overflow-hidden");
   });
 
-  it("simplifies pagination controls on mobile", () => {
-    renderWithI18n(<EasySearchTable {...defaultProps} />);
-
-    const total = screen.getByText("Total 3");
-    expect(total.parentElement).toHaveClass("hidden", "sm:flex");
-
-    const jump = screen.getByText("Go to");
-    expect(jump.parentElement).toHaveClass("hidden", "sm:flex");
-
-    expect(screen.getByText("Page 1 / 1")).toBeInTheDocument();
+  it("keeps the configured pagination controls in reading order in a wrapping footer", () => {
+    const { container } = renderWithI18n(<EasySearchTable {...defaultProps} />);
+    const footer = container.querySelector<HTMLElement>('[data-slot="easy-search-table-pagination"]')!;
+    const pager = within(footer);
+    const controls = [
+      pager.getByText("Total 3"),
+      pager.getByRole("combobox", { name: "Rows per page" }),
+      pager.getByText("Page 1 / 1"),
+      pager.getByRole("spinbutton"),
+      pager.getByRole("button", { name: "Previous page" }),
+      pager.getByRole("button", { name: "Next page" }),
+    ];
+    expect(footer).toHaveClass("justify-start", "flex-wrap");
+    controls.slice(1).forEach((control, index) => {
+      expect(controls[index].compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 
   it("renders empty state when no data", () => {
@@ -734,21 +793,62 @@ describe("EasySearchTable", () => {
     expect(onSearch).toHaveBeenCalledWith({ page: 1, pageSize: 10 });
   });
 
-  it("supports custom renderExportContent", () => {
-    const renderExportContent = (ctx: EasySearchTableExportContext<MockRecord>) => (
+  it.each(["Reset", "Search"])("returns to page one on explicit %s even if filters are unchanged", async (label) => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    renderWithI18n(
+      <EasySearchTable {...defaultProps} total={35} page={3} searchMode="manual" onSearch={onSearch} />,
+    );
+    await user.click(screen.getByRole("button", { name: label }));
+    expect(onSearch).toHaveBeenCalledWith({ page: 1, pageSize: 10 });
+  });
+
+  it("does not reset the page on an unchanged automatic field blur", async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    renderWithI18n(<EasySearchTable {...defaultProps} total={35} page={3} onSearch={onSearch} />);
+    await user.click(screen.getByPlaceholderText("Search name"));
+    await user.tab();
+    expect(onSearch).not.toHaveBeenCalled();
+  });
+
+  it("exports the submitted query and displayed row order while retaining manual drafts", async () => {
+    const user = userEvent.setup();
+    const renderExportContent = vi.fn(() => <div>CSV</div>);
+    renderWithI18n(
+      <EasySearchTable {...defaultProps} searchMode="manual" defaultSort={{ key: "name", order: "desc" }}
+        searchThrottleMs={0} renderExportContent={renderExportContent} />,
+    );
+    const input = screen.getByPlaceholderText("Search name");
+    await user.type(input, "Alice");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.clear(input);
+    await user.type(input, "Bob");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("CSV")).toBeInTheDocument();
+    expect(renderExportContent).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: [...mockData].reverse(), exportParams: { name: "Alice" }, searchValues: { name: "Bob" },
+    }));
+  });
+
+  it("renders custom export content only when the export panel opens", async () => {
+    const user = userEvent.setup();
+    const renderExportContent = vi.fn((ctx: EasySearchTableExportContext<MockRecord>) => (
       <div data-testid="custom-export">
         <button type="button" onClick={ctx.close}>Close</button>
       </div>
-    );
-    render(
+    ));
+    renderWithI18n(
       <EasySearchTable
         {...defaultProps}
         showExport
         renderExportContent={renderExportContent}
       />,
     );
-    const buttons = screen.getAllByRole("button");
-    expect(buttons.length).toBeGreaterThan(0);
+    expect(renderExportContent).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByTestId("custom-export")).toBeInTheDocument();
+    expect(renderExportContent).toHaveBeenCalledWith(expect.objectContaining({ data: mockData }));
   });
 
   it("hides column when hidden is true", () => {

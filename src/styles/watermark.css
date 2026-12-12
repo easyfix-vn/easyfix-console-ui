@@ -1,0 +1,26 @@
+@layer components {
+  [data-slot="watermark"] {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    user-select: none;
+    color: var(--foreground);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: pre;
+  }
+
+  [data-slot="watermark"][data-viewport] { position: fixed; z-index: 65; }
+  [data-watermark-sample] { position: absolute; visibility: hidden; width: max-content; }
+  [data-watermark-grid] { display: grid; place-items: center; }
+  [data-watermark-grid] > span { display: inline-flex; width: max-content; }
+
+  @media print, (forced-colors: active) {
+    [data-slot="watermark"] { display: none !important; }
+  }
+}

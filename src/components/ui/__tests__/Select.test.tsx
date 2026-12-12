@@ -1,9 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { EasyI18nProvider } from "@/i18n";
 import {
   Cascader,
   SearchableSelect,
+  Select, SelectTrigger, SelectValue, SelectPopup, SelectItem,
   type CascaderOption,
   type SelectOption,
 } from "../select";
@@ -14,7 +16,102 @@ const options: SelectOption[] = [
   { value: "svelte", label: "Svelte" },
 ];
 
+function selectControls() {
+  return <><SelectTrigger aria-label="Status"><SelectValue placeholder="Choose" /></SelectTrigger>
+    <SelectPopup><SelectItem value="active">Active</SelectItem></SelectPopup></>;
+}
+
+describe("Select clearing", () => {
+  it("clears an uncontrolled value from the keyboard without opening or submitting", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const onValueChange = vi.fn();
+    render(<EasyI18nProvider locale="en-US"><form onSubmit={onSubmit}>
+      <Select defaultValue="active" onValueChange={onValueChange}>{selectControls()}</Select>
+    </form></EasyI18nProvider>);
+    const trigger = screen.getByRole("combobox", { name: "Status" });
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(trigger).not.toContainElement(clear);
+    await user.tab();
+    expect(trigger).toHaveFocus();
+    await user.tab();
+    expect(clear).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null, expect.anything());
+    expect(trigger).toHaveTextContent("Choose");
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("requests an empty array for controlled multi-selects, waits for props and permits cancellation", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const view = (value: string[]) => <EasyI18nProvider locale="en-US">
+      <Select multiple value={value} onValueChange={onValueChange}>{selectControls()}</Select>
+    </EasyI18nProvider>;
+    const { rerender } = render(view(["active"]));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith([], expect.anything());
+    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+    rerender(view([]));
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    rerender(<EasyI18nProvider locale="en-US"><Select key="uncontrolled" defaultValue="active"
+      onValueChange={(_value, details) => details.cancel()}>{selectControls()}</Select></EasyI18nProvider>);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByRole("combobox")).toHaveTextContent("Active");
+  });
+
+  it.each([{ disabled: true }, { readOnly: true }, { clearable: false }, { defaultValue: "" }])(
+    "omits the clear command for %j", (props) => {
+      render(<EasyI18nProvider locale="en-US"><Select defaultValue="active" {...props}>{selectControls()}</Select></EasyI18nProvider>);
+      expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    },
+  );
+
+  it("preserves numeric zero as a selected value", () => {
+    render(<EasyI18nProvider locale="en-US"><Select defaultValue={0}><SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectPopup><SelectItem value={0}>Zero</SelectItem></SelectPopup></Select></EasyI18nProvider>);
+    expect(screen.getByRole("combobox")).toHaveTextContent("Zero");
+    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+  });
+});
+
 describe("SearchableSelect", () => {
+  it("filters only when open, preserving group and item order", async () => {
+    const user = userEvent.setup();
+    const filter = vi.fn(() => true);
+    render(
+      <EasyI18nProvider locale="en-US">
+        <SearchableSelect filter={filter} options={[
+          { ...options[0], group: "A" },
+          { ...options[1], group: "B" },
+          { ...options[2], group: "A" },
+        ]} />
+      </EasyI18nProvider>,
+    );
+    expect(filter).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Select an option" }));
+    expect(filter).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("textbox", { name: "Search..." })).toBeInTheDocument();
+    const groups = document.querySelectorAll("[data-slot=select-search-group]");
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toHaveTextContent("AReactSvelte");
+    expect(groups[1]).toHaveTextContent("BVue");
+  });
+
+  it("localizes the empty state and honors custom translations", async () => {
+    const user = userEvent.setup();
+    render(
+      <EasyI18nProvider locale="vi" messages={{ select: { placeholder: "Chọn nhóm" } }}>
+        <SearchableSelect options={[]} />
+      </EasyI18nProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Chọn nhóm" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Không có kết quả phù hợp");
+  });
+
   it("filters options and commits selected value", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();

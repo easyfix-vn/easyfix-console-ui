@@ -2,7 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import * as React from "react";
-import { EasyInput, type EasyInputProps } from "@/components/EasyInput";
+import { EasyInput, type EasyInputProps } from "../EasyInput";
 
 export type EasyPasswordInputProps = Omit<EasyInputProps, "type" | "suffix"> & {
   /** 默认是否可见 */

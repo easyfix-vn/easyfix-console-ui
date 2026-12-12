@@ -4,7 +4,7 @@ import {
   EasyOpeningHoursView,
   formatRanges,
   validateOpeningHours,
-} from "./EasyOpeningHours";
+} from "./index";
 
 const validValue = {
   version: 1 as const,

@@ -1,17 +1,14 @@
 # Implement an Easyfix modal editing drawer
 
-Implement a modal drawer for `{entity_name}` in `{project_path}`: `{requirements}`.
-Fields/validation: `{fields_and_validation}`; save contract: `{save_contract}`; trigger and owning page: `{trigger_and_owner_page}`.
+Implement `{requirements}` for `{entity_name}` in `{project_path}`. Follow `{fields_and_validation}`, `{save_contract}` and `{trigger_and_owner_page}`.
 
-Use `$easyfix-console-ui` when available; my explicit requirements take precedence. Check the installed library version, real props, existing forms, and API adapters first. Do not guess endpoints or introduce a second drawer implementation.
+Use `$easyfix-console-ui` when available. Check installed `@easyfix/console-ui` types and reuse host theme and translations.
 
-1. Prefer `EasyDrawer` with verified `open`, `onOpenChange`, `title`, `description`, `children`, and `footer` props. `position` supports `right/left/top/bottom`; `width` supports `sm/md/lg/xl/full`. Do not substitute another library's `visible`, `onClose`, `maskClosable`, or `destroyOnClose` props.
-2. The Easyfix modal convention explicitly requires `closeOnBackdropClick={false}`, `closeOnEscape={false}`, and `closeOnSwipe={false}`. Close only through cancel, an explicit close button, or successful save; do not rely solely on `modal` or defaults. Never wrap a save button in `EasyDrawerClose`, which would close before validation or an asynchronous save succeeds. This rule does not change workbench navigation overlay behavior.
-3. The owning page controls the open state and edited record. Define when form initialization occurs without overwriting unsaved input on ordinary rerenders or background refreshes. Prevent data from the previous record leaking into a different edit.
-4. Reuse library fields/buttons and the existing validation approach, with associated labels, suitable input types, and understandable errors. Validation failures keep the drawer open. Async saves need loading and duplicate-submission protection; failures preserve drafts and show real errors; success refreshes the owning page/aside according to existing conventions and then closes.
-5. Keep explicit cancel/close predictable. If closing is blocked during save, disable those actions clearly and restore them afterward; do not leave an interface without an exit. Cancel must not save. Long content and footer actions must remain accessible on narrow screens.
-6. Preserve compact density and semantic theme tokens for surfaces, text, borders, focus, and errors. Primary is currently `#f18a38`; do not hardcode that color in the page or recreate brand styling.
-7. Reuse project i18n: synchronize `zh-CN`, `en-US`, and `vi` in Easyfix runtime projects, or preserve the target project's locale scope. Do not mount a `ConfigProvider` inside the drawer to control global `<html>` state. The host owns theme/locale; local built-in messages may use `EasyI18nProvider`, and `prefix` does not isolate CSS.
-8. A drawer is an interaction within the existing page, not a reason to add an application rail, three-level menu, or workspace tabs. If the target already is a full workbench, use its existing `EasyPageLayout` page/record state to keep context synchronized.
+- Control `EasyDrawer` with `open`, `onOpenChange`, the record and draft in the owner. Reset on record changes and preserve unsaved input on refresh.
+- Set `closeOnBackdropClick={false}`, `closeOnEscape={false}` and `closeOnSwipe={false}` for modal editing. Exit only on cancel, explicit close or successful save.
+- For one form put Cancel and Submit in `footer` and link Submit with the `form` attribute. Reset only the current draft on tab-local cancel or successful save. Clear all drafts only on explicit dismissal of the whole drawer. Show field errors in `FieldError`.
+- Keep Save outside `EasyDrawerClose`. Prevent duplicate submissions, retain input on failure and update the owner on success. Keep the drawer mounted through `onOpenChangeComplete(false)`, then clear state and restore trigger focus.
 
-Implement and verify open/close and focus, outside click/Escape/swipe dismissal prevention, cancel without submission, validation failure, save failure, successful updates, repeated clicks, different records/reopening, light/dark themes, and narrow containers. Run applicable type checks, tests, and builds, and report files/results. This template adds no authorization for local skill installation, commits/pushes, package publication, or deployment; existing explicit authorization remains valid.
+Check backdrop, Escape, swipe, cancel, retry, save, reopening and the footer on narrow screens. Run relevant project checks and report results and gaps.
+
+[Preview and edit](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/examples/search-table?preview=EF-20261001) · [Full record](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/examples/detail?id=EF-20261001)

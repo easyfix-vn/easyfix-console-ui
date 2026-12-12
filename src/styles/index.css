@@ -1,7 +1,18 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "flag-icons/css/flag-icons.min.css";
+@import "./texture.css";
+@import "./watermark.css";
+@import "./interaction.css";
+@import "./spinner.css";
+@import "./loading.css";
 @import "./page-layout.css";
+@import "./search-form.css";
+@import "./scroll-area.css";
+@import "./uptime.css";
+@import "./drawer.css";
+@import "./halo.css";
+@import "./halo-text.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -16,33 +27,48 @@
 
 :root {
   --background: oklch(1 0 0);
+  --easy-workspace-background: color-mix(in srgb, var(--muted) 75%, var(--background));
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: #f18a38;
-  --primary-foreground: #ffffff;
+  /* Product-defined solid brand action. Reading and focus colors use separate tokens. */
+  --primary: #ff8624;
+  --primary-foreground: #fff;
+  --primary-hover: color-mix(in oklab, var(--primary) 92%, #c03600);
+  --primary-active: color-mix(in oklab, var(--primary) 82%, #c03600);
+  --easy-selection-fill: var(--primary);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
+  --secondary-hover: color-mix(in oklab, var(--secondary) 95%, var(--secondary-foreground));
+  --secondary-active: color-mix(in oklab, var(--secondary) 90%, var(--secondary-foreground));
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: #656971;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: #ca3042;
+  --destructive-hover: color-mix(in oklab, var(--destructive) 93%, #72142b);
+  --destructive-active: color-mix(in oklab, var(--destructive) 81%, #72142b);
   --destructive-foreground: var(--color-red-700);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: #f18a38;
+  --easy-selected-foreground: color-mix(in srgb, var(--primary) 62%, black);
+  --ring: color-mix(in srgb, var(--primary) 78%, black);
   --radius: 0.4rem;
+  --easy-shadow-surface: 0 1px 2px rgb(0 0 0 / 0.04);
+  --easy-shadow-popup: 0 2px 4px rgb(0 0 0 / 0.05), 0 8px 20px rgb(0 0 0 / 0.08);
+  --easy-shadow-modal: 0 4px 12px rgb(0 0 0 / 0.08), 0 16px 40px rgb(0 0 0 / 0.14);
+  --easy-motion-drawer-enter: 450ms;
+  --easy-motion-drawer-exit: 400ms;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #f18a38;
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: var(--ring);
   --info: var(--color-blue-500);
   --info-foreground: var(--color-blue-700);
   --success: var(--color-emerald-500);
@@ -51,34 +77,48 @@
   --warning-foreground: var(--color-amber-700);
 }
 
+/* Deepen the host hue without a black overlay. Keep a color-mix fallback for older engines. */
+@supports (color: oklch(from red l c h)) {
+  :root, .dark {
+    --primary-hover: oklch(from var(--primary) calc(l - 0.043) calc(c * 1.06) calc(h - 4));
+    --primary-active: oklch(from var(--primary) calc(l - 0.09) calc(c * 1.08) calc(h - 7));
+  }
+}
+
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: #f18a38;
-  --primary-foreground: #ffffff;
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: var(--color-red-400);
+  --easy-shadow-surface: 0 1px 2px rgb(0 0 0 / 0.16);
+  --easy-shadow-popup: 0 2px 4px rgb(0 0 0 / 0.20), 0 8px 20px rgb(0 0 0 / 0.28);
+  --easy-shadow-modal: 0 4px 12px rgb(0 0 0 / 0.24), 0 16px 40px rgb(0 0 0 / 0.36);
+  /* Slate surfaces lift from canvas to card to portal without a black underlay. */
+  color-scheme: dark;
+  --background: #191d24;
+  --easy-workspace-background: color-mix(in oklab, var(--background) 85%, var(--card));
+  --foreground: #edf0f5;
+  --card: #222730;
+  --card-foreground: var(--foreground);
+  --popover: #282e38;
+  --popover-foreground: var(--foreground);
+  --secondary: #343b47;
+  --secondary-foreground: var(--foreground);
+  --muted: #2a303b;
+  --muted-foreground: #aab4c3;
+  --accent: #333b48;
+  --accent-foreground: var(--foreground);
+  --destructive: #d43449;
+  --destructive-foreground: #ff94a0;
+  --info-foreground: var(--color-blue-300);
+  --success-foreground: var(--color-emerald-300);
+  --warning-foreground: var(--color-amber-300);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: #f18a38;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: #f18a38;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --easy-selected-foreground: color-mix(in oklab, var(--primary) 74%, white);
+  --ring: var(--primary);
+  --sidebar: #1e232c;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 @theme inline {
@@ -94,6 +134,8 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-active: var(--destructive-active);
+  --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -101,8 +143,13 @@
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
+  --color-secondary-active: var(--secondary-active);
+  --color-secondary-hover: var(--secondary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-active: var(--primary-active);
+  --text-color-primary: var(--easy-selected-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -122,4 +169,11 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@media (forced-colors: active) {
+  [data-slot]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }

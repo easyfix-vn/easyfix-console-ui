@@ -25,6 +25,26 @@ function renderRangePicker(
 }
 
 describe("DateRangePicker hierarchy", () => {
+  it("does no shortcut work before opening and rechecks the range when clicked", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const range = {
+      from: new Date("2026-07-06T07:00:00.000Z"),
+      to: new Date("2026-07-12T06:59:59.999Z"),
+    };
+    const getRange = vi.fn(() => range);
+    renderRangePicker({ shortcuts: [{ label: "Week", getRange }], onChange });
+    expect(getRange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "选择日期范围" }));
+    const shortcut = screen.getByRole("button", { name: "Week" });
+    expect(getRange).toHaveBeenCalled();
+    const next = { ...range, to: new Date("2026-07-13T06:59:59.999Z") };
+    getRange.mockReturnValue(next);
+    await user.click(shortcut);
+    expect(onChange).toHaveBeenCalledWith(next);
+  });
+
   it("keeps shortcuts on one horizontal row above the calendar on narrow screens", async () => {
     const user = userEvent.setup();
     const originalMatchMedia = window.matchMedia;
@@ -283,7 +303,7 @@ describe("DateRangePicker hierarchy", () => {
 
     await user.click(screen.getByRole("button", { name: "选择日期范围" }));
 
-    const initialYearButtons = screen.getAllByRole("button", { name: "2026年" });
+    const initialYearButtons = await screen.findAllByRole("button", { name: "2026年" });
     expect(initialYearButtons).toHaveLength(2);
     await user.click(initialYearButtons[0]);
     await user.click(screen.getByRole("gridcell", { name: "2026" }));
@@ -305,7 +325,7 @@ describe("DateRangePicker hierarchy", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "选择日期范围" }));
-    await user.click(screen.getAllByRole("button", { name: "七月" })[0]);
+    await user.click((await screen.findAllByRole("button", { name: "七月" }))[0]);
 
     expect(screen.getByRole("gridcell", { name: "9月" })).toBeDisabled();
     expect(screen.getByRole("gridcell", { name: "10月" })).not.toBeDisabled();
@@ -317,7 +337,7 @@ describe("DateRangePicker hierarchy", () => {
     renderRangePicker({ onChange });
 
     await user.click(screen.getByRole("button", { name: "选择日期范围" }));
-    const julyGrid = screen.getByRole("grid", { name: "七月 2026" });
+    const julyGrid = await screen.findByRole("grid", { name: "七月 2026" });
     const augustGrid = screen.getByRole("grid", { name: "八月 2026" });
     await user.click(
       within(julyGrid).getByRole("button", { name: /2026年7月28日/ }),

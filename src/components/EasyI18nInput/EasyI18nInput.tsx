@@ -22,8 +22,9 @@ import {
 } from "@/components/ui/input-group";
 import { Popconfirm } from "@/components/ui/popconfirm";
 import { Tabs, TabsPrimitive } from "@/components/ui/tabs";
-import { useEasyT, type EasyLocale } from "@/i18n";
+import { useEasyT, type EasyLocale } from "../../i18n";
 import { cn } from "@/lib/utils";
+import { DEFAULT_EASY_I18N_LOCALE_OPTIONS } from "./options";
 
 export type EasyI18nLocale = EasyLocale;
 
@@ -42,12 +43,6 @@ export type EasyI18nLocaleOption<Locale extends string = EasyI18nLocale> = {
 };
 
 export type EasyI18nInputType = "text" | "textarea";
-
-export const DEFAULT_EASY_I18N_LOCALE_OPTIONS: readonly EasyI18nLocaleOption[] = [
-  { locale: "vi", label: "Tiếng Việt" },
-  { locale: "en-US", label: "English" },
-  { locale: "zh-CN", label: "中文" },
-];
 
 export interface EasyI18nInputProps<Locale extends string = EasyI18nLocale>
   extends Omit<React.ComponentPropsWithoutRef<"div">, "children" | "onChange"> {
@@ -290,7 +285,7 @@ export function EasyI18nInput<Locale extends string = EasyI18nLocale>({
   const localeActionClassName =
     "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-40";
   const tabActionClassName =
-    "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-40";
+    "flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-40";
 
   function renderClearAction(
     hasValue: boolean,
@@ -391,7 +386,7 @@ export function EasyI18nInput<Locale extends string = EasyI18nLocale>({
           >
             <TabsPrimitive.Tab
               value={primaryTabValue}
-              className="relative flex h-6 min-w-0 max-w-24 shrink-0 cursor-pointer items-center justify-center rounded border border-transparent px-1.5 text-xs font-medium leading-4 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-active:bg-background data-active:text-foreground data-active:shadow-sm"
+              className="relative flex h-6 min-w-0 max-w-24 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-transparent px-1.5 text-xs font-medium leading-4 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-active:bg-background data-active:text-foreground data-active:shadow-(--easy-shadow-surface)"
               data-slot="easy-i18n-primary-tab"
               title={t("i18nInput.defaultLocale")}
             >
@@ -405,9 +400,9 @@ export function EasyI18nInput<Locale extends string = EasyI18nLocale>({
                 <div
                   key={locale}
                   className={cn(
-                    "group/easy-i18n-tab-item inline-flex h-6 shrink-0 items-center rounded border border-transparent transition-colors",
+                    "group/easy-i18n-tab-item inline-flex h-6 shrink-0 items-center rounded-sm border border-transparent transition-colors",
                     selectedTab === locale
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-background text-foreground shadow-(--easy-shadow-surface)"
                       : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                   )}
                   data-active={selectedTab === locale ? "true" : undefined}
@@ -416,7 +411,7 @@ export function EasyI18nInput<Locale extends string = EasyI18nLocale>({
                 >
                   <TabsPrimitive.Tab
                     value={locale}
-                    className="relative flex h-6 min-w-0 max-w-24 shrink-0 cursor-pointer items-center justify-center rounded-s border border-transparent px-1.5 pe-0.5 text-xs font-medium leading-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="relative flex h-6 min-w-0 max-w-24 shrink-0 cursor-pointer items-center justify-center rounded-s-sm border border-transparent px-1.5 pe-0.5 text-xs font-medium leading-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     data-slot="easy-i18n-locale-tab"
                     title={getLocaleName(locale)}
                   >

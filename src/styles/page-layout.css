@@ -3,9 +3,48 @@
   .easy-page-layout { --easy-page-gap: 0.75rem; container: easy-page-layout / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; width: 100%; color: var(--foreground); background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: clip; }
   .easy-page-layout-body { position: relative; display: grid; flex: 1; grid-template-columns: var(--easy-page-rail-track) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; }
   .easy-page-layout-rail { display: flex; flex-direction: column; grid-column: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--sidebar); border-right: 1px solid var(--border); }
-  .easy-page-layout-workspace { display: flex; flex-direction: column; grid-column: 2; min-width: 0; min-height: 0; }
-  .easy-page-layout-header { display: flex; align-items: center; flex-shrink: 0; height: 2.5rem; min-width: 0; border-bottom: 1px solid var(--border); }
-  .easy-page-layout-content { flex: 1; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; background: color-mix(in srgb, var(--muted) 35%, var(--background)); }
+  .easy-page-layout-workspace {
+    display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); grid-column: 2;
+    isolation: isolate; min-width: 0; min-height: 0; background-color: var(--easy-workspace-background);
+  }
+  /* The main landmark owns scrolling. Its background occupies the same grid cell and stays in view. */
+  .easy-page-layout-workspace > .easy-page-workspace-texture {
+    position: relative; inset: auto; grid-area: 2 / 1; border-radius: 0; opacity: .28;
+  }
+  .easy-page-layout-header { grid-area: 1 / 1; background-color: var(--background); display: flex; align-items: center; flex-shrink: 0; height: 2.8125rem; min-width: 0; border-bottom: 1px solid var(--border); }
+  @media (pointer: coarse) { .easy-page-layout-header { height: 3.0625rem; } }
+  .easy-page-layout-content { --easy-page-min-height: 0px; grid-area: 2 / 1; min-width: 0; min-height: 0; padding: 0.75rem; overflow: auto; }
+  /* Standalone pages fill the viewport. Inside a workspace the flex chain
+     supplies the remaining height after its actual header, footer and padding. */
+  [data-slot="easy-page-container"] { min-height: var(--easy-page-min-height, 100dvh); }
+  .easy-page-layout-content:has(> [data-slot="easy-page-container"], > :only-child > [data-slot="easy-page-container"]),
+  .easy-page-layout-content > :only-child:has(> [data-slot="easy-page-container"]),
+  [data-slot="easy-page-container"],
+  [data-slot="easy-page-container-body"],
+  [data-slot="easy-detail-content"] {
+    display: flex;
+    flex-direction: column;
+  }
+  .easy-page-layout-content > :only-child:has(> [data-slot="easy-page-container"]),
+  [data-slot="easy-page-container"], [data-slot="easy-page-container-body"],
+  [data-slot="easy-page-container-body"] > :only-child:is([data-slot="card"], [data-slot="empty"]),
+  [data-slot="easy-page-container-body"] > :is([data-slot="easy-detail-body"], .easy-tab-page, [data-slot="easy-search-table"]),
+  [data-slot="easy-detail-content"] > :last-child:is([data-slot="card"], [data-slot="empty"], form) {
+    flex: 1 0 auto;
+  }
+  [data-slot="easy-detail-content"] { align-self: stretch; }
+  [data-slot="easy-page-container-body"] > [data-slot="easy-search-table"] { display: flex; flex-direction: column; }
+  [data-slot="easy-page-container-body"] > [data-slot="easy-search-table"] > [data-slot="easy-search-table-results"] { flex: 1 0 auto; }
+  .easy-tab-page > [data-slot="easy-tabs-content"]:not([hidden]) { display: flex; flex-direction: column; }
+  .easy-tab-page > [data-slot="easy-tabs-content"] > :only-child { flex: 1 0 auto; }
+  .easy-page-record-heading,
+  .easy-tab-page > [data-slot="easy-tabs-list"]:has(> [data-slot="easy-tabs-tab"]),
+  .easy-tab-page > [data-slot="easy-tabs-navigation"] {
+    border: 1px solid var(--border); border-radius: var(--radius-lg); background-color: var(--card);
+  }
+  .easy-page-record-heading { padding: .625rem .75rem; }
+  .easy-tab-page > [data-slot="easy-tabs-list"]:has(> [data-slot="easy-tabs-tab"]),
+  .easy-tab-page > [data-slot="easy-tabs-navigation"] { min-height: 3rem; padding-inline: .75rem; align-items: flex-end; }
   .easy-page-layout[data-density="comfortable"] { --easy-page-gap: 1.5rem; }
   .easy-page-layout[data-density="comfortable"] .easy-page-layout-content { padding: 1.5rem; }
   .easy-page-layout-sidebar, .easy-page-layout-aside { display: none; position: absolute; z-index: 30; top: 0; bottom: 0; min-width: 0; min-height: 0; overflow: auto; overflow-wrap: anywhere; background: var(--sidebar); outline: none; }
@@ -18,7 +57,8 @@
   @container easy-page-layout (min-width: 768px) {
     .easy-page-layout-body { grid-template-columns: var(--easy-page-rail-track) var(--easy-page-sidebar-track) minmax(0, 1fr); }
     .easy-page-layout-sidebar { display: flex; flex-direction: column; position: static; width: auto; grid-column: 2; }
-    .easy-page-layout[data-sidebar-collapsed="true"] .easy-page-layout-sidebar { display: none; }
+    .easy-page-layout[data-sidebar-collapsed="true"] > .easy-page-layout-body:has(> .easy-page-layout-sidebar [data-slot="easy-navigation-menu"][data-icon-mode="true"]) { --easy-page-sidebar-track: 3rem; }
+    .easy-page-layout[data-sidebar-collapsed="true"] > .easy-page-layout-body > .easy-page-layout-sidebar:not(:has([data-slot="easy-navigation-menu"][data-icon-mode="true"])) { display: none; }
     .easy-page-layout-sidebar .easy-page-layout-panel-heading, .easy-page-layout-backdrop-sidebar { display: none; }
     .easy-page-layout-workspace { grid-column: 3; }
   }

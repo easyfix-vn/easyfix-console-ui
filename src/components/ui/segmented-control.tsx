@@ -86,7 +86,7 @@ export function SegmentedControlList({
         {children}
         <TabsPrimitive.Indicator
           className={cn(
-            "absolute bottom-0 left-0 -z-1 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom) bg-background shadow-sm/5 transition-[width,translate] duration-200 ease-in-out dark:bg-input",
+            "absolute bottom-0 left-0 -z-1 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom) bg-primary transition-[width,translate] duration-200 ease-in-out motion-reduce:transition-none",
             segmentedControlIndicatorSizeClasses[resolvedSize],
             indicatorClassName,
           )}
@@ -108,7 +108,7 @@ export function SegmentedControlItem({
   return (
     <TabsPrimitive.Tab
       className={cn(
-        "relative flex flex-1 shrink-0 cursor-pointer items-center justify-center overflow-hidden truncate whitespace-nowrap border border-transparent font-medium outline-none transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-64 data-active:text-foreground [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
+        "relative flex flex-1 shrink-0 cursor-pointer items-center justify-center overflow-hidden truncate whitespace-nowrap border border-transparent font-medium outline-none easy-interactive not-data-active:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-64 data-active:text-primary-foreground [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
         segmentedControlItemSizeClasses[resolvedSize],
         className,
       )}

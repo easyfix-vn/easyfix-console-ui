@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FocusEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type ReactNode } from 'react'
 import { ChevronDown, RotateCcwIcon, SearchIcon, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useEasyT } from '@/i18n'
@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { SearchFieldDef, SearchFormValues, SearchMode } from './types'
-import { EASY_SEARCH_FORM_DEFAULT_COLLAPSE_THRESHOLD, getSearchFieldColumnSpan, getSearchFieldDefaultValues } from './utils'
+import { areSearchValuesEqual, EASY_SEARCH_FORM_DEFAULT_COLLAPSE_THRESHOLD, getSearchFieldColumnSpan, getSearchFieldDefaultValues, hasSearchFieldValue } from './utils'
 
 export type EasySearchFormActionsProps = {
   onSearch: () => void
@@ -48,7 +48,11 @@ export type EasySearchFormProps = {
   renderFooter?: (context: EasySearchFormFooterContext) => ReactNode
 }
 
-export function EasySearchFormActions({
+export function EasySearchFormActions(props: EasySearchFormActionsProps) {
+  return <SearchFormActions {...props} />
+}
+
+function SearchFormActions({
   onSearch,
   onReset,
   canCollapse = false,
@@ -57,29 +61,39 @@ export function EasySearchFormActions({
   className,
   style,
   ownerId,
-}: EasySearchFormActionsProps) {
+  showCommands = true,
+  hideCommandsOnMobile = false,
+  summaryId,
+  controlsId,
+}: EasySearchFormActionsProps & { showCommands?: boolean; hideCommandsOnMobile?: boolean; controlsId?: string; summaryId?: string }) {
   const t = useEasyT()
+  const commandClass = cn('gap-1.5 px-2.5', hideCommandsOnMobile && 'hidden @[640px]/easy-search-form:inline-flex')
 
   return (
     <div
-      className={cn('flex shrink-0 flex-wrap items-center justify-end gap-2', className)}
+      className={cn('flex min-w-0 max-w-full flex-wrap items-center justify-start gap-2', className)}
       data-slot="easy-search-form-actions"
       style={style}
     >
-      <Button size="sm" data-search-form-owner={ownerId} data-search-form-action="search" onClick={onSearch}>
-        <SearchIcon className="size-4" />
-        {t('actions.search')}
-      </Button>
-      <Button variant="outline" size="sm" data-search-form-owner={ownerId} data-search-form-action="reset" onClick={onReset}>
-        <RotateCcwIcon className="size-4" />
-        {t('actions.reset')}
-      </Button>
+      {showCommands && (
+        <>
+          <Button className={commandClass} data-search-form-owner={ownerId} data-search-form-action="search" onClick={onSearch}>
+            <SearchIcon className="size-4 @max-[300px]/easy-search-form:hidden" />
+            {t('actions.search')}
+          </Button>
+          <Button variant="outline" className={commandClass} data-search-form-owner={ownerId} data-search-form-action="reset" onClick={onReset}>
+            <RotateCcwIcon className="size-4 @max-[300px]/easy-search-form:hidden" />
+            {t('actions.reset')}
+          </Button>
+        </>
+      )}
       {canCollapse && (
-        <Button variant="ghost" size="sm" aria-expanded={!collapsed} onClick={onToggle}>
+        <Button variant="ghost" className="gap-1 px-2" data-search-form-disclosure="" aria-controls={controlsId}
+          aria-describedby={summaryId} aria-expanded={!collapsed} onClick={onToggle}>
           {collapsed ? t('actions.expand') : t('actions.collapse')}
           <ChevronDown
             className={cn(
-              'ml-1 size-4 transition-transform',
+              'ml-1 size-4 motion-safe:transition-transform',
               !collapsed && 'rotate-180',
             )}
           />
@@ -89,7 +103,12 @@ export function EasySearchFormActions({
   )
 }
 
-export function EasySearchForm({
+export function EasySearchForm(props: EasySearchFormProps) {
+  return <SearchFormLayout {...props} />
+}
+
+/** 表格复用已经提交的查询快照，确保折叠提示与分页和导出使用相同的条件。 */
+export function SearchFormLayout({
   fields,
   onSearch,
   onReset,
@@ -107,10 +126,13 @@ export function EasySearchForm({
   collapseThreshold = EASY_SEARCH_FORM_DEFAULT_COLLAPSE_THRESHOLD,
   showActions = true,
   renderFooter,
-}: EasySearchFormProps) {
+  tableLayout = false,
+  appliedValues,
+}: EasySearchFormProps & { tableLayout?: boolean; appliedValues?: SearchFormValues }) {
   const t = useEasyT()
   const id = useId()
   const containerRef = useRef<HTMLDivElement>(null)
+  const disclosureToRefocus = useRef<Element | null>(null)
   const [columnCount, setColumnCount] = useState(1)
   const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed)
   const [internalValues, setInternalValues] = useState<SearchFormValues>(
@@ -118,11 +140,14 @@ export function EasySearchForm({
   )
 
   const values = controlledValues ?? internalValues
+  const [localAppliedValues, setLocalAppliedValues] = useState(values)
+  const applied = appliedValues ?? localAppliedValues
   const collapsed = controlledCollapsed ?? internalCollapsed
+  const usesFooterSlot = !tableLayout && Boolean(renderFooter)
 
   useEffect(() => {
     const container = containerRef.current
-    if (!container) return
+    if (!container || !usesFooterSlot) return
     // These widths match the form's named CSS container queries below.
     const updateColumns = (width: number) => setColumnCount(width >= 1024 ? 3 : width >= 640 ? 2 : 1)
     const measure = () => {
@@ -139,21 +164,50 @@ export function EasySearchForm({
     })
     observer.observe(container)
     return () => observer.disconnect()
-  }, [])
+  }, [usesFooterSlot])
+
+  useLayoutEffect(() => {
+    const previous = disclosureToRefocus.current
+    if (previous && !previous.isConnected && document.activeElement === document.body) {
+      containerRef.current?.querySelector<HTMLButtonElement>('[data-search-form-disclosure]')?.focus()
+    }
+    disclosureToRefocus.current = null
+  }, [collapsed])
 
   const normalizedCollapseThreshold = Math.max(1, collapseThreshold)
   const visibleFields = collapsed
     ? fields.slice(0, normalizedCollapseThreshold)
     : fields
   const canCollapse = fields.length > normalizedCollapseThreshold
-  const filledColumns = visibleFields.reduce((filled, field) => {
+  const filledColumns = usesFooterSlot ? visibleFields.reduce((filled, field) => {
     const span = getSearchFieldColumnSpan(field, columnCount)
     return ((filled + span > columnCount ? 0 : filled) + span) % columnCount
-  }, 0)
-  const actionsInFooter = visibleFields.length > 0 && filledColumns === 0
+  }, 0) : 0
+  const actionsInFooter = usesFooterSlot && visibleFields.length > 0 && filledColumns === 0
+  let hiddenApplied = 0
+  let hiddenDrafts = 0
+  if (canCollapse && collapsed) {
+    for (const { key } of fields.slice(normalizedCollapseThreshold)) {
+      const active = hasSearchFieldValue(applied[key])
+      if (active) hiddenApplied++
+      if ((active || hasSearchFieldValue(values[key])) && !areSearchValuesEqual(values[key], applied[key])) hiddenDrafts++
+    }
+  }
+  const summary = [
+    hiddenApplied > 0 && t('searchForm.hiddenApplied', { count: hiddenApplied }),
+    hiddenDrafts > 0 && t('searchForm.hiddenDrafts', { count: hiddenDrafts }),
+  ].filter(Boolean).join(' · ')
+
+  function submit(next: SearchFormValues) {
+    if (!appliedValues) setLocalAppliedValues(next)
+    onSearch(next)
+  }
 
   function toggle() {
     const nextCollapsed = !collapsed
+    if (usesFooterSlot && document.activeElement?.hasAttribute('data-search-form-disclosure')) {
+      disclosureToRefocus.current = document.activeElement
+    }
     // Legacy onToggle remains responsible for toggling its own state.
     if (controlledCollapsed === undefined && !onToggle) setInternalCollapsed(nextCollapsed)
     onCollapsedChange?.(nextCollapsed)
@@ -173,12 +227,12 @@ export function EasySearchForm({
     updateValues(next)
 
     if (searchMode === 'auto' && field.type !== 'input') {
-      onSearch(next)
+      submit(next)
     }
   }
 
   function handleSearch() {
-    onSearch(values)
+    submit(values)
   }
 
   function handleInputClear(field: SearchFieldDef) {
@@ -187,7 +241,7 @@ export function EasySearchForm({
     updateValues(next)
 
     if (searchMode === 'auto') {
-      onSearch(next)
+      submit(next)
     }
   }
 
@@ -202,42 +256,49 @@ export function EasySearchForm({
   function handleReset() {
     const defaults = getSearchFieldDefaultValues(fields, defaultValues)
     updateValues(defaults)
+    if (!appliedValues) setLocalAppliedValues(defaults)
     if (onReset) onReset(defaults)
     else onSearch(defaults)
   }
 
-  const actions = showActions && fields.length > 0 ? (
-    <EasySearchFormActions
+  const actions = fields.length > 0 && (showActions || canCollapse) ? (
+    <SearchFormActions
       ownerId={id}
+      controlsId={`${id}-fields`}
       onSearch={handleSearch}
       onReset={handleReset}
       canCollapse={canCollapse}
       collapsed={collapsed}
       onToggle={toggle}
-      className={cn(!actionsInFooter && filledColumns + 1 !== columnCount && 'justify-start', actionsClassName, hideActionsOnMobile && 'hidden @[640px]/easy-search-form:flex')}
+      summaryId={summary ? `${id}-summary` : undefined}
+      showCommands={showActions}
+      hideCommandsOnMobile={hideActionsOnMobile}
+      className={cn(hideActionsOnMobile && !canCollapse && 'hidden @[640px]/easy-search-form:flex', actionsClassName)}
     />
   ) : null
 
   return (
-    <div ref={containerRef} className={cn('@container/easy-search-form min-w-0 space-y-4', className)} data-slot="easy-search-form-root">
+    <div ref={containerRef} className={cn('@container/easy-search-form min-w-0 space-y-3', tableLayout && 'p-3', className)} data-slot="easy-search-form-root">
       {fields.length > 0 && <div
-        className="grid grid-cols-1 items-end gap-3 @[640px]/easy-search-form:grid-cols-2 @[1024px]/easy-search-form:grid-cols-3"
+        id={`${id}-fields`}
+        className={cn('easy-search-form-grid', tableLayout && 'easy-search-form-table-grid')}
         data-slot="easy-search-form"
       >
         {visibleFields.map((field) => (
           <div
             key={field.key}
-            className="col-span-1 flex min-w-0 flex-col items-stretch gap-1.5 @[640px]/easy-search-form:col-span-[var(--easy-search-span-two)] @[768px]/easy-search-form:flex-row @[768px]/easy-search-form:items-center @[768px]/easy-search-form:gap-2 @[1024px]/easy-search-form:col-span-[var(--easy-search-span-three)]"
+            data-slot="easy-search-field"
+            className="easy-search-field"
             style={{
               '--easy-search-span-two': getSearchFieldColumnSpan(field, 2),
               '--easy-search-span-three': getSearchFieldColumnSpan(field, 3),
             } as CSSProperties}
           >
-            <label id={`${id}-${field.key}-label`} htmlFor={field.type === 'input' || field.type === 'select' ? `${id}-${field.key}` : undefined} className="shrink-0 break-words text-sm font-medium text-foreground @[768px]/easy-search-form:max-w-28">
+            <label id={`${id}-${field.key}-label`} htmlFor={field.type === 'custom' ? undefined : `${id}-${field.key}`} className="min-w-0 wrap-anywhere text-end text-sm leading-5 font-medium text-foreground">
               {t(field.labelKey)}
             </label>
             {field.type === 'input' ? (
-              <div className="relative min-w-0 flex-1">
+              <div data-slot="easy-search-field-control" className="relative">
                 <Input
                   id={`${id}-${field.key}`}
                   aria-label={t(field.labelKey)}
@@ -245,7 +306,7 @@ export function EasySearchForm({
                   value={(values[field.key] as string) ?? ''}
                   className="[&_[data-slot=input]]:pr-8"
                   onChange={(e) => handleChange(field, e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSearch() }}
                   onBlur={handleInputBlur}
                 />
                 {Boolean(values[field.key]) && (
@@ -261,17 +322,19 @@ export function EasySearchForm({
                 )}
               </div>
             ) : field.type === 'dateRange' ? (
-              <div className="min-w-0 flex-1" role="group" aria-labelledby={`${id}-${field.key}-label`}>
+              <div data-slot="easy-search-field-control" className="easy-search-date-control" role="group" aria-labelledby={`${id}-${field.key}-label`}>
                 <DateRangePicker
+                  id={`${id}-${field.key}`}
                   value={values[field.key] as DateRangeValue | undefined}
                   onChange={(v) => handleChange(field, v)}
                   placeholder={field.placeholder}
                   showTime={field.showTime}
+                  showTimeZone={field.showTimeZone}
                   className="min-w-0 max-w-full overflow-hidden w-full [&>span]:min-w-0 [&>span]:truncate"
                 />
               </div>
             ) : field.type === 'custom' ? (
-              <div className="min-w-0 flex-1" role="group" aria-labelledby={`${id}-${field.key}-label`}>
+              <div data-slot="easy-search-field-control" role="group" aria-labelledby={`${id}-${field.key}-label`}>
                 {field.render(
                   Object.prototype.hasOwnProperty.call(values, field.key) ? values[field.key] ?? null : field.defaultValue ?? null,
                   (v) => handleChange(field, v),
@@ -282,7 +345,7 @@ export function EasySearchForm({
                 value={(values[field.key] as string) ?? ''}
                 onValueChange={(v) => handleChange(field, v ?? '')}
               >
-                <SelectTrigger id={`${id}-${field.key}`} className="min-w-0 w-full @[768px]/easy-search-form:flex-1" aria-label={t(field.labelKey)}>
+                <SelectTrigger id={`${id}-${field.key}`} className="min-w-0 w-full" aria-label={t(field.labelKey)}>
                   <SelectValue placeholder={field.placeholder} />
                 </SelectTrigger>
                 <SelectContent>
@@ -301,6 +364,7 @@ export function EasySearchForm({
         {!actionsInFooter && actions}
       </div>}
       {renderFooter ? renderFooter({ actions: actionsInFooter ? actions : null }) : actionsInFooter && actions}
+      {summary && <p id={`${id}-summary`} role="status" data-slot="easy-search-form-summary" className="text-xs leading-5 text-muted-foreground">{summary}</p>}
     </div>
   )
 }

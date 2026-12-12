@@ -1,51 +1,50 @@
-# Modal drawers
+# 快速查看与编辑 / Preview and editing
 
-Source of truth: `src/components/EasyDrawer/EasyDrawer.tsx` and the package exports. Prefer `EasyDrawer` for a standard editing panel; low-level `EasyDrawerRoot`, `EasyDrawerTrigger`, `EasyDrawerPopup`, and related primitives are available only when custom composition is necessary.
+快速查看与短编辑在同一个 `EasyDrawer` 内切换，保留列表位置和原页签。完整记录用独立 `EasyDetailPage`，列表默认不挂右侧详情。
 
-`EasyDrawer` accepts controlled `open` / `onOpenChange`, `title`, `description`, `children`, `footer`, optional `trigger` (a React element), `position`, `width`, `contentClassName`, `showCloseButton`, and dismissal flags. Positions are `right | left | top | bottom`; widths are `sm | md | lg | xl | full`. Do not invent `size`, `visible`, `onClose`, `maskClosable`, or `destroyOnClose` props.
+[快速查看 / Preview](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/examples/search-table?preview=EF-20261001) · [完整记录 / Detail](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/examples/detail?id=EF-20261001)
 
-## Easyfix modal convention
+受控抽屉保持挂载，传入 `open={open}`。关闭时保留当前记录，在 `onOpenChangeComplete` 收到 `false` 时清理数据、恢复焦点或跳转。不要通过父级条件渲染立即卸载抽屉。
 
-Set all three flags explicitly:
+## Ownership and dismissal
 
-```tsx
-import { EasyDrawer } from "@easyfix/console-ui";
-import type { ReactNode } from "react";
+- Keep the parent list mounted and preserve its filters, sort, page and scroll position. Only add a `preview` ID to the URL when shareable previews are required. Remove that parameter if present and restore trigger focus on close. For missing or forbidden records provide a safe exit.
+- Control `EasyDrawer` with `open` and `onOpenChange`. Show a task title in the header. An optional `description` is for assistive technology. Put one concise hint beside the field it explains. Optional `trigger` accepts a React element. `position` supports `right | left | top | bottom` and `width` supports `sm | md | lg | xl | full`.
+- Switch preview and edit in one drawer. For modal editing set `closeOnBackdropClick={false}`, `closeOnEscape={false}` and `closeOnSwipe={false}`. The defaults allow dismissal. Read-only previews and navigation overlays keep their own dismissal behavior.
+- Initialize on a new record and retain unsaved input during background refresh. Exit on cancel, explicit close or successful save. Keep Save outside `EasyDrawerClose` so validation and API errors stay visible. Disable duplicate submissions. On success, update the parent and any cached record without changing routes unless the task calls for navigation.
 
-export function ModalPanel({ open, onOpenChange, title, children }: {
-  open: boolean; onOpenChange: (open: boolean) => void;
-  title: string; children: ReactNode;
-}) {
-  return <EasyDrawer open={open} onOpenChange={onOpenChange} title={title}
-    closeOnBackdropClick={false} closeOnEscape={false} closeOnSwipe={false}>
-    {children}
-  </EasyDrawer>;
-}
-```
+多 Tab 抽屉将 EasyTabContainer 的 navigation 变体直接放在 EasyDrawer 内。让组件提供通栏标签与统一正文内边距，字段与标题对齐。
 
-The library's dismissal defaults are true, so `modal` alone does not implement this project convention. Use an explicit cancel/close button or a completed successful save to close. Never wrap a save button in `EasyDrawerClose`: that would close before validation or an asynchronous save succeeds. Keep validation errors and failed saves visible in the drawer. This convention applies to the requested editing modal, not to `EasyPageLayout` navigation overlays.
+## Form actions
 
-## A complete save interaction
+- 单表单在 `footer` 放取消与提交，用 `form` 属性关联正文表单。字段错误就近反馈。见[表单约定](forms.md)。
+- 多个独立表单在父层按 Tab 保存草稿。切换时保留输入，页签内的取消或保存成功只重置当前草稿，即使操作随后关闭抽屉，也保留其他页签的草稿。
+- 示例中仅标题栏的关闭按钮表示放弃整个抽屉的草稿。记录退出原因，在 `onOpenChangeComplete(false)` 后按范围清理。提交失败保留当前输入和错误。
 
-Supply translated text and the existing business save operation through props. This example resets when its explicit trigger is clicked, validates, prevents duplicate saves, and keeps the panel open after failure. No endpoint or persistence mechanism is invented.
+[单表单新增](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/console/cases?case=create-drawer) · [多 Tab 新增](https://easyfix-vn.github.io/easyfix-console-ui-doc/#/console/cases?case=create-drawer-tabs)
+
+## Modal save
+
+Pass translated labels and an existing save operation. Verify backdrop, Escape, swipes, focus return, cancel, failed saves, repeated submissions and reopening.
 
 ```tsx
-import { useId, useState } from "react";
-import { EasyButton, EasyDrawer, Input } from "@easyfix/console-ui";
+import { useId, useRef, useState } from "react";
+import { EasyButton, EasyDrawer, Field, FieldError, FieldLabel, Input } from "@easyfix/console-ui";
 
 type Labels = Record<"open" | "title" | "name" | "cancel" | "save" | "required" | "saveFailed", string>;
 export function CreateRecordDrawer({ labels, save }: {
   labels: Labels; save: (value: { name: string }) => Promise<void>;
 }) {
   const formId = useId();
-  const inputId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function submit() {
     if (saving) return;
-    if (!name.trim()) { setError(labels.required); return; }
+    if (!name.trim()) { setInvalid(true); nameRef.current?.focus(); return; }
     setSaving(true);
     setError(null);
     try {
@@ -58,7 +57,7 @@ export function CreateRecordDrawer({ labels, save }: {
     }
   }
   return <>
-    <EasyButton onClick={() => { setName(""); setError(null); setOpen(true); }}>{labels.open}</EasyButton>
+    <EasyButton onClick={() => { setName(""); setInvalid(false); setError(null); setOpen(true); }}>{labels.open}</EasyButton>
     <EasyDrawer open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}
       title={labels.title} width="md" showCloseButton={!saving}
       closeOnBackdropClick={false} closeOnEscape={false} closeOnSwipe={false}
@@ -66,16 +65,16 @@ export function CreateRecordDrawer({ labels, save }: {
         <EasyButton variant="outline" disabled={saving} onClick={() => setOpen(false)}>{labels.cancel}</EasyButton>
         <EasyButton type="submit" form={formId} loading={saving}>{labels.save}</EasyButton>
       </>}>
-      <form id={formId} className="space-y-3" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-        <label htmlFor={inputId} className="text-sm font-medium">{labels.name}</label>
-        <Input id={inputId} value={name} disabled={saving}
-          aria-invalid={Boolean(error)} aria-describedby={error ? `${inputId}-error` : undefined}
-          onChange={(event) => setName(event.target.value)} />
-        {error && <p id={`${inputId}-error`} role="alert" className="text-sm text-destructive-foreground">{error}</p>}
+      <form id={formId} noValidate className="space-y-3" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+        <Field name="name" invalid={invalid}>
+          <FieldLabel>{labels.name}</FieldLabel>
+          <Input ref={nameRef} value={name} disabled={saving} required
+            onChange={event => { setName(event.target.value); setInvalid(false); }} />
+          {invalid && <FieldError match>{labels.required}</FieldError>}
+        </Field>
+        {error && <p role="alert">{error}</p>}
       </form>
     </EasyDrawer>
   </>;
 }
 ```
-
-Adapt validation and server error presentation to the application's existing form/error conventions. Verify outside clicks, Escape, and swipes leave the modal open; cancel/close work; failures preserve inputs; success updates the owning page before or while closing. Avoid resetting an open dirty form merely because a parent rerenders or background data refreshes.

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EasyI18nProvider } from "@/i18n";
 import { EasyPageLayout } from "./EasyPageLayout";
+import { EasyNavigationMenu } from "./EasyNavigationMenu";
 
 let contentWidth = 0;
 let borderBoxWidth = 0;
@@ -73,6 +74,70 @@ describe("EasyPageLayout", () => {
     await user.click(screen.getByRole("button", { name: "关闭辅助信息" }));
     expect(context).toHaveAttribute("aria-expanded", "false");
     expect(context).toHaveFocus();
+  });
+
+  it("窄屏展开分组时保留菜单，选中页面后关闭覆盖层并返回开关", async () => {
+    const user = userEvent.setup();
+    const select = vi.fn();
+    const collapse = vi.fn();
+    render(
+      <EasyPageLayout sidebarLabel="导航" onSidebarCollapsedChange={collapse}
+        sidebar={<EasyNavigationMenu items={[{ key: "service", label: "服务", children: [{ key: "orders", label: "工单" }] }]} onSelect={select} />}>
+        页面正文
+      </EasyPageLayout>,
+    );
+    const toggle = screen.getByRole("button", { name: "导航" });
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "服务" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: "工单" }));
+    expect(select).toHaveBeenCalledWith("orders");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
+    expect(collapse).not.toHaveBeenCalled();
+
+    resizeLayout(900);
+    await user.click(screen.getByRole("button", { name: "工单" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(collapse).not.toHaveBeenCalled();
+  });
+
+  it("桌面图标导航可打开子菜单并选择页面，窄屏继续显示完整菜单", async () => {
+    const user = userEvent.setup();
+    resizeLayout(1000);
+    const select = vi.fn();
+    render(<EasyPageLayout defaultSidebarCollapsed sidebarLabel="导航" sidebar={
+      <EasyNavigationMenu onSelect={select} activeKey="orders" items={[
+        { key: "services", label: "服务", children: [{ key: "orders", label: "工单" }, { key: "disabled", label: "归档", disabled: true }] },
+      ]} />
+    }>正文</EasyPageLayout>);
+    const parent = screen.getByRole("button", { name: "服务" });
+    expect(parent).toHaveAttribute("aria-haspopup", "menu");
+    expect(parent.querySelector("svg")).toBeInTheDocument();
+    parent.focus();
+    await user.keyboard("{Enter}");
+    const orders = await screen.findByRole("menuitem", { name: "工单" });
+    expect(orders).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("menuitem", { name: "归档" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(orders);
+    expect(select).toHaveBeenCalledWith("orders");
+    resizeLayout(600);
+    await user.click(screen.getByRole("button", { name: "导航" }));
+    expect(screen.getByRole("button", { name: "服务" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "工单" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("覆盖栏尺寸调整和无关断点变化不会抢走输入焦点", async () => {
+    const user = userEvent.setup();
+    resizeLayout(600);
+    render(<EasyPageLayout asideLabel="上下文" aside={<input aria-label="备注" />}>正文</EasyPageLayout>);
+    await user.click(screen.getByRole("button", { name: "上下文" }));
+    const input = screen.getByRole("textbox");
+    await user.click(input);
+    resizeLayout(620);
+    expect(input).toHaveFocus();
+    resizeLayout(870);
+    expect(input).toHaveFocus();
   });
 
   it("Escape 关闭覆盖面板且不改变主体的阅读位置", async () => {
