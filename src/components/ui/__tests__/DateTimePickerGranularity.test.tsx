@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -31,8 +31,11 @@ describe("DateTimePicker granularity", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "选择月份" }));
+    // The first open imports the calendar. Check the controls only after it renders.
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const august = await screen.findByRole("gridcell", { name: "8月" });
     expect(screen.queryByRole("combobox", { name: "小时" })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("gridcell", { name: "8月" }));
+    await user.click(august);
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0][0].toISOString()).toBe(
